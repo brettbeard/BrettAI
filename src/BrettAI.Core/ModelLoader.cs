@@ -12,21 +12,32 @@ public sealed record LoadedModel(
     ITokenizer Tokenizer,
     IReadOnlySet<int> StopTokenIds,
     IReadOnlyList<TensorInfo> Tensors,
+    IReadOnlyList<string> Notes,
     long FileSizeBytes);
 
 /// <summary>
 /// Picks the right reader for a model path.
-///   * a .bin file  -> llama2.c checkpoint (TinyStories), tokenizer.bin from the same folder unless given
+///   * a .bin file  -> llama2.c checkpoint (TinyStories); tokenizer.bin from the same folder unless given
+///   * a folder     -> Hugging Face Qwen3 (config.json + model.safetensors + tokenizer.json)
 /// </summary>
 public static class ModelLoader
 {
-    public static LoadedModel Load(string modelPath, string? tokenizerPath = null)
+    /// <summary>Default KV-cache size for Hugging Face models (see Qwen3ModelLoader.Load).</summary>
+    public const int DefaultContextLength = 2048;
+
+    /// <param name="contextLength">Qwen3 only: positions to allocate; 0 = DefaultContextLength. llama2.c files fix it in their header.</param>
+    public static LoadedModel Load(string modelPath, string? tokenizerPath = null, int contextLength = 0)
     {
         if (File.Exists(modelPath) && modelPath.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
         {
             return LoadLlama2c(modelPath, tokenizerPath);
         }
-        throw new ArgumentException($"Don't know how to load '{modelPath}'. Expected a llama2.c .bin file.");
+        if (Directory.Exists(modelPath) && File.Exists(Path.Combine(modelPath, "config.json")))
+        {
+            return LoadQwen3(modelPath, tokenizerPath, contextLength > 0 ? contextLength : DefaultContextLength);
+        }
+        throw new ArgumentException(
+            $"Don't know how to load '{modelPath}'. Expected a llama2.c .bin file or a Hugging Face model folder with config.json.");
     }
 
     private static LoadedModel LoadLlama2c(string modelPath, string? tokenizerPath)
@@ -51,6 +62,36 @@ public static class ModelLoader
             tokenizer,
             stopTokens,
             checkpoint.Weights.ListTensors(checkpoint.Config),
+            [],
             checkpoint.FileSizeBytes);
+    }
+
+    private static LoadedModel LoadQwen3(string modelDirectory, string? tokenizerPath, int contextLength)
+    {
+        Qwen3Model model = Qwen3ModelLoader.Load(modelDirectory, contextLength);
+        tokenizerPath ??= Path.Combine(modelDirectory, "tokenizer.json");
+        ByteLevelBpeTokenizer tokenizer = ByteLevelBpeTokenizer.Load(tokenizerPath, model.Config.VocabSize);
+
+        return new LoadedModel(
+            "Hugging Face safetensors (weights converted to fp32 at load time)",
+            model.Config,
+            model.Weights,
+            tokenizer,
+            model.EosTokenIds,
+            model.Tensors,
+            model.Notes,
+            model.FileSizeBytes);
+    }
+
+    /// <summary>Loads only the tokenizer for a model path (fast: no weights). Used by `brettai tokenize`.</summary>
+    public static ITokenizer LoadTokenizer(string modelPath, string? tokenizerPath = null)
+    {
+        if (Directory.Exists(modelPath))
+        {
+            ModelConfig config = Qwen3ModelLoader.ReadConfig(Path.Combine(modelPath, "config.json"), DefaultContextLength);
+            return ByteLevelBpeTokenizer.Load(tokenizerPath ?? Path.Combine(modelPath, "tokenizer.json"), config.VocabSize);
+        }
+        tokenizerPath ??= Path.Combine(Path.GetDirectoryName(Path.GetFullPath(modelPath)) ?? ".", "tokenizer.bin");
+        return Llama2cTokenizer.Load(tokenizerPath);
     }
 }

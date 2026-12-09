@@ -195,6 +195,34 @@ position 5.
 
 ---
 
+## The same journey in Qwen3-0.6B
+
+`brettai generate --model models/Qwen3-0.6B ...` runs the **same** `Transformer.Forward`; `ModelConfig` switches
+turn on the differences. [QWEN3-VS-LLAMA2.md](QWEN3-VS-LLAMA2.md) has the full table with sources. Step by step:
+
+1. **Tokenize** with [`ByteLevelBpeTokenizer`](../src/BrettAI.Core/Tokenization/ByteLevelBpeTokenizer.cs):
+   special tokens are cut out first, then NFC normalization, a regex split into chunks, bytes →
+   printable characters (`" upon"` → `"Ġupon"`), and merges by rank. `"Once upon a time"` → `[12522, 5193, 264, 882]`.
+   There is no BOS. With `--chat`, [`ChatTemplate`](../src/BrettAI.Core/Generation/ChatTemplate.cs) first wraps
+   the question in `<|im_start|>user\n…<|im_end|>\n<|im_start|>assistant\n`.
+2. **Load**: weights come from `model.safetensors` in **bf16** and are widened to fp32 once at load time
+   ([`BFloat16`](../src/BrettAI.Core/Weights/BFloat16.cs)). Every hyperparameter comes from `config.json`
+   ([`Qwen3ModelLoader`](../src/BrettAI.Core/Weights/Qwen3ModelLoader.cs)).
+3. **Embedding**: `x: [1024]`, from a `[151936, 1024]` table.
+4. **28 layers**, each like TinyStories' with three changes in attention:
+   - `q = Wq·xb` is `[2048]` = **16 heads × 128**, but `k` and `v` are only `[1024]` = **8 heads × 128**.
+     Each pair of query heads shares one key/value head (**GQA**): `kvHead = h / 2` in `Attention`.
+   - **QK-norm**: before RoPE, each 128-wide head of `q` and `k` gets its own RMSNorm
+     ([`ApplyQkNorm`](../src/BrettAI.Core/Model/Transformer.cs)).
+   - **RoPE** pairs element `j` with `j + 64` ([`Rope.ApplyRopeHalfSplit`](../src/BrettAI.Core/Primitives/Rope.cs))
+     instead of neighbours, with theta = 1,000,000 instead of 10,000.
+
+   The feed-forward is the same SwiGLU, 3072 wide. RMSNorm epsilon is 1e-6.
+5. **Final RMSNorm**, then the **classifier** reuses the embedding table (tied) → `logits: [151936]`.
+6. **Sample, decode, stop**: generation stops when the model writes `<|im_end|>` (id 151645). In thinking
+   mode, the text between `<think>` and `</think>` is printed dimmed
+   ([`ThinkingTracker`](../src/BrettAI.Core/Generation/ThinkingTracker.cs)).
+
 ## What each step costs
 
 `brettai inspect models/stories15M.bin` lists all 15.2 M parameters. Every generated token touches every one of
@@ -204,6 +232,7 @@ them once (one multiply-add each), which is why generation speed is roughly "par
 |---|---|---|
 | stories15M | 15 M | ~80 tokens/s |
 | stories110M | 110 M | ~10 tokens/s |
+| Qwen3-0.6B | 596 M | ~2 tokens/s (~12–15 with `--threads 16`) |
 
 Attention's cost grows with position (it reads all earlier keys and values), but for these small context windows
 the matrix multiplies dominate.

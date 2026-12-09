@@ -11,6 +11,16 @@ namespace BrettAI.Core.Primitives;
 public static class TensorMath
 {
     /// <summary>
+    /// How many threads MatVec may use (brettai --threads). Default 1: everything runs on the calling thread,
+    /// which is the easiest to step through in the debugger.
+    ///
+    /// This is the project's ONE speed concession (decision D4 in docs/PLAN.md). It doesn't change any result:
+    /// each output row is still computed by the same plain loop in the same order, only different rows run on
+    /// different threads at the same time.
+    /// </summary>
+    public static int ThreadCount { get; set; } = 1;
+
+    /// <summary>
     /// Matrix-vector multiply: output = W · x.
     ///
     /// CONCEPT: this is where almost all of a transformer's compute goes. Every "projection" (queries, keys,
@@ -20,22 +30,40 @@ public static class TensorMath
     /// Storage: W has shape [outDim, inDim], row-major, so W[r, c] lives at w[r * inDim + c].
     /// REFERENCE: llama2.c run.c matmul(): "W (d,n) @ x (n,) -> xout (d,)". Same loop order and the same
     /// left-to-right summation, which matters for matching run.c's floating-point rounding exactly.
+    /// (run.c parallelizes the same outer loop with OpenMP's "#pragma omp parallel for" when built with -fopenmp.)
     /// </summary>
     /// <param name="output">[outDim] result</param>
     /// <param name="x">[inDim] input vector</param>
     /// <param name="w">[outDim * inDim] weight matrix, row-major</param>
-    public static void MatVec(Span<float> output, ReadOnlySpan<float> x, ReadOnlySpan<float> w, int inDim, int outDim)
+    public static void MatVec(float[] output, float[] x, float[] w, int inDim, int outDim)
     {
-        for (int r = 0; r < outDim; r++)
+        if (ThreadCount <= 1)
         {
-            float sum = 0.0f;
-            int rowStart = r * inDim;
-            for (int c = 0; c < inDim; c++)
+            for (int r = 0; r < outDim; r++)
             {
-                sum += w[rowStart + c] * x[c];
+                output[r] = DotRow(w, r, x, inDim);
             }
-            output[r] = sum;
         }
+        else
+        {
+            var options = new ParallelOptions { MaxDegreeOfParallelism = ThreadCount };
+            Parallel.For(0, outDim, options, r =>
+            {
+                output[r] = DotRow(w, r, x, inDim);
+            });
+        }
+    }
+
+    /// <summary>One output of MatVec: the dot product of row r of W with x.</summary>
+    private static float DotRow(float[] w, int r, float[] x, int inDim)
+    {
+        float sum = 0.0f;
+        int rowStart = r * inDim;
+        for (int c = 0; c < inDim; c++)
+        {
+            sum += w[rowStart + c] * x[c];
+        }
+        return sum;
     }
 
     /// <summary>

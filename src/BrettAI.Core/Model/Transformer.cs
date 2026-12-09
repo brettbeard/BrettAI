@@ -103,15 +103,25 @@ public sealed class Transformer
         TensorMath.RmsNorm(state.Xb, state.X, w.AttentionNorm, config.NormEpsilon);
         Observe("attn_norm", layer, pos, state.Xb);
 
-        // The new token's key and value are written straight into the KV cache at this position.
-        // k: [KvDim], v: [KvDim]
-        Span<float> k = kvCache.Key(layer, pos);
-        Span<float> v = kvCache.Value(layer, pos);
+        // q: [QDim], k: [KvDim], v: [KvDim] for the current token
+        float[] k = state.K;
+        float[] v = state.V;
         ComputeQkv(w, state.Xb, state.Q, k, v);
+
+        // QWEN3 DIFFERENCE: Qwen3 normalizes each query and key head before RoPE. Llama-2 skips this.
+        if (config.UseQkNorm)
+        {
+            ApplyQkNorm(w, state.Q, k);
+            Observe("q_norm", layer, pos, state.Q);
+            Observe("k_norm", layer, pos, k);
+        }
 
         ApplyRopeToQueryAndKey(state.Q, k, pos);
         Observe("q_rope", layer, pos, state.Q);
         Observe("k_rope", layer, pos, k);
+
+        // Remember this token's key and value, so this position and every later one can attend to it.
+        StoreInKvCache(layer, pos, k, v);
 
         // attentionOutput: [QDim] = each query head's weighted mix of values, heads concatenated
         Attention(layer, pos, state.Q, state.AttentionOutput);
@@ -131,13 +141,46 @@ public sealed class Transformer
     /// </summary>
     /// <param name="xb">[Dim] normalized hidden state</param>
     /// <param name="q">[QDim] output: query, all heads</param>
-    /// <param name="k">[KvDim] output: key, all KV heads (lives in the KV cache)</param>
-    /// <param name="v">[KvDim] output: value, all KV heads (lives in the KV cache)</param>
-    private void ComputeQkv(LayerWeights w, float[] xb, float[] q, Span<float> k, Span<float> v)
+    /// <param name="k">[KvDim] output: key, all KV heads</param>
+    /// <param name="v">[KvDim] output: value, all KV heads</param>
+    private void ComputeQkv(LayerWeights w, float[] xb, float[] q, float[] k, float[] v)
     {
         TensorMath.MatVec(q, xb, w.Wq, config.Dim, config.QDim);
         TensorMath.MatVec(k, xb, w.Wk, config.Dim, config.KvDim);
         TensorMath.MatVec(v, xb, w.Wv, config.Dim, config.KvDim);
+    }
+
+    /// <summary>
+    /// QK-norm: RMSNorm applied to each head of q and k separately (over HeadDim elements, not the whole vector).
+    ///
+    /// QWEN3 DIFFERENCE. CONCEPT: the attention score is a dot product q·k. If some heads' q or k vectors grow
+    /// very large, their scores explode and softmax becomes a hard one-hot choice, which makes training unstable.
+    /// Normalizing q and k per head bounds their size; the learned weights (QNorm, KNorm) then set a useful scale.
+    /// The same QNorm weights are used for all 16 query heads, and KNorm for all 8 key heads.
+    ///
+    /// REFERENCE: transformers modeling_qwen3.py, Qwen3Attention.forward():
+    ///     query_states = self.q_norm(self.q_proj(hidden_states).view(hidden_shape))   # view = split into heads
+    ///     key_states   = self.k_norm(self.k_proj(hidden_states).view(hidden_shape))
+    /// and Qwen3Attention.__init__: q_norm = Qwen3RMSNorm(head_dim, eps=config.rms_norm_eps), "only on the head dim!".
+    /// Values (v) are not normalized.
+    /// </summary>
+    /// <param name="q">[QDim] query, all heads; normalized in place</param>
+    /// <param name="k">[KvDim] key, all KV heads; normalized in place</param>
+    private void ApplyQkNorm(LayerWeights w, float[] q, float[] k)
+    {
+        float[] qNorm = w.QNorm ?? throw new InvalidOperationException("UseQkNorm is set but the layer has no QNorm weights.");
+        float[] kNorm = w.KNorm ?? throw new InvalidOperationException("UseQkNorm is set but the layer has no KNorm weights.");
+        int headDim = config.HeadDim;
+        for (int h = 0; h < config.NHeads; h++)
+        {
+            Span<float> head = q.AsSpan(h * headDim, headDim);
+            TensorMath.RmsNorm(head, head, qNorm, config.NormEpsilon);
+        }
+        for (int h = 0; h < config.NKvHeads; h++)
+        {
+            Span<float> head = k.AsSpan(h * headDim, headDim);
+            TensorMath.RmsNorm(head, head, kNorm, config.NormEpsilon);
+        }
     }
 
     /// <summary>
@@ -146,20 +189,34 @@ public sealed class Transformer
     /// copied from them.
     /// REFERENCE: run.c forward() rotates q for all of dim and k only where i &lt; kv_dim, which is the
     /// same as rotating each query head and each KV head separately, as done here.
+    /// QWEN3 DIFFERENCE: config.RopeStyle selects the pairing (adjacent pairs vs first half / second half).
     /// </summary>
     /// <param name="q">[QDim] query, all heads</param>
     /// <param name="k">[KvDim] key, all KV heads</param>
-    private void ApplyRopeToQueryAndKey(float[] q, Span<float> k, int pos)
+    private void ApplyRopeToQueryAndKey(float[] q, float[] k, int pos)
     {
         int headDim = config.HeadDim;
         for (int h = 0; h < config.NHeads; h++)
         {
-            Rope.ApplyRopeInterleaved(q.AsSpan(h * headDim, headDim), pos, config.RopeTheta);
+            Rope.ApplyRope(q.AsSpan(h * headDim, headDim), pos, config.RopeTheta, config.RopeStyle);
         }
         for (int h = 0; h < config.NKvHeads; h++)
         {
-            Rope.ApplyRopeInterleaved(k.Slice(h * headDim, headDim), pos, config.RopeTheta);
+            Rope.ApplyRope(k.AsSpan(h * headDim, headDim), pos, config.RopeTheta, config.RopeStyle);
         }
+    }
+
+    /// <summary>
+    /// Copies the current token's key and value into the KV cache at its position.
+    /// REFERENCE: run.c computes k and v directly inside the cache (s->k = s->key_cache + loff + pos * kv_dim);
+    /// computing them in a scratch buffer first and copying is the same thing, made visible as its own step.
+    /// </summary>
+    /// <param name="k">[KvDim] key after QK-norm and RoPE</param>
+    /// <param name="v">[KvDim] value</param>
+    private void StoreInKvCache(int layer, int pos, float[] k, float[] v)
+    {
+        k.AsSpan().CopyTo(kvCache.Key(layer, pos));
+        v.AsSpan().CopyTo(kvCache.Value(layer, pos));
     }
 
     /// <summary>
@@ -175,6 +232,9 @@ public sealed class Transformer
     ///
     /// With grouped-query attention (NKvHeads &lt; NHeads), several query heads read the same KV head:
     /// query head h uses KV head h / KvMul. For the TinyStories models KvMul is 1.
+    /// QWEN3 DIFFERENCE: Qwen3-0.6B has 16 query heads and 8 KV heads, so KvMul = 2: query heads 0 and 1 share
+    /// KV head 0, heads 2 and 3 share KV head 1, and so on. (Hugging Face's repeat_kv() expands the KV heads the
+    /// same way: KV head i is repeated for query heads i*n_rep .. i*n_rep + n_rep - 1.)
     /// REFERENCE: run.c forward(), "multihead attention. iterate over all heads".
     /// </summary>
     /// <param name="q">[QDim] the current token's query, all heads</param>
@@ -200,7 +260,8 @@ public sealed class Transformer
                 {
                     score += qHead[i] * kHead[i];
                 }
-                // REFERENCE: run.c divides (score /= sqrtf(head_size)) rather than multiplying by 1/sqrt.
+                // REFERENCE: run.c divides (score /= sqrtf(head_size)). Hugging Face multiplies by head_dim**-0.5
+                // instead; the two can differ in the last bit, which only matters for exact llama2.c matching.
                 score /= scale;
                 scores[t] = score;
             }

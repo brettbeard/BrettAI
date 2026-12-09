@@ -103,4 +103,67 @@ tolerance of 1e-4 all checkpoints agree.
 
 ## Milestone 2: Hugging Face transformers (Qwen3)
 
-To be added in Milestone 2: `tools/reference_qwen3.py`.
+The reference for Qwen3 is Hugging Face `transformers`, run in **fp32 with eager attention** (the plain
+softmax(QKᵀ)V code path, no fused kernels), so it computes the same thing BrettAI does.
+
+### One-time setup (Python venv)
+
+```powershell
+py -3 -m venv tools/.venv
+tools/.venv/Scripts/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+tools/.venv/Scripts/python -m pip install -r tools/requirements.txt
+```
+
+Verified with torch 2.15.0+cpu and transformers 5.27.0. On Windows, set `$env:PYTHONIOENCODING = "utf-8"` so
+emoji print.
+
+### Regenerating the golden files
+
+```powershell
+$py = "tools/.venv/Scripts/python"
+& $py tools/reference_qwen3.py tokenize                       # -> tests/golden/qwen3/tokenize.json (25 strings + 3 chat renders)
+& $py tools/reference_qwen3.py generate --name raw_once_upon --prompt "Once upon a time"
+& $py tools/reference_qwen3.py generate --name chat_nothink --chat --no-think --prompt "What is the capital of France?"
+& $py tools/reference_qwen3.py generate --name chat_think --chat --prompt "What is 12 times 7?"
+& $py tools/reference_qwen3.py generate --name chat_system_nothink --chat --no-think --system "You are a pirate. Answer briefly." --prompt "Describe the sea in one sentence, with an emoji."
+```
+
+Each `generate` file holds the exact prompt text, input ids, 60 greedy tokens (or fewer if the model stops), the
+decoded text, and for the first 5 steps the top-20 logits plus every 1000th logit.
+
+`Qwen3TokenizerTests` and `Qwen3GoldenTests` check BrettAI against them. They skip themselves if
+`models/Qwen3-0.6B` is missing.
+
+### What "matching" means here
+
+| Check | Target | Result |
+|---|---|---|
+| Token ids (25 strings: ASCII, CJK, Arabic, emoji/ZWJ/flags, non-BMP letters, code, special tokens) | exact | exact |
+| Chat template strings (with/without thinking, with system) | exact | exact |
+| Logits, first 5 steps of 4 prompts | within 2e-3 | max difference 1.1e-4 |
+| Greedy text | ≥ 50 tokens identical | all 60 (or up to `<\|im_end\|>`) identical in all 4 |
+
+**Why not bit-exact, as with llama2.c?** Both engines use the same fp32 weights (bf16 → fp32 is exact), but they add
+numbers in a different order. PyTorch's matrix multiply splits each dot product into blocks and uses SIMD lanes
+and fused multiply-add; BrettAI adds left to right. Float addition isn't associative, so each dot product can differ
+in the last bit or two (~1e-7 relative). Across 28 layers this grows to ~1e-4 in the logits. A real bug (wrong RoPE
+pairing, a missing QK-norm, a wrong epsilon) produces differences of 1 or more. Greedy text could still diverge
+late in a long generation if two tokens are almost tied; `--trace` shows such near-ties.
+
+### Layer-by-layer comparison
+
+```powershell
+& $py tools/reference_qwen3.py dump --prompt "Once upon a time" --out ref.txt --positions 3
+& $brettai generate --model models/Qwen3-0.6B --prompt "Once upon a time" --steps 4 --temperature 0 --dump-activations ours.txt --dump-positions 3
+python tools/compare_activations.py ours.txt ref.txt
+```
+
+The reference dump uses PyTorch forward hooks for the same checkpoints, plus `q_norm` and `k_norm`. The two RoPE
+checkpoints are recomputed with transformers' own `apply_rotary_pos_emb`.
+
+**Result:** all 765 checkpoints agree within a relative 1e-4. Embeddings are bit-identical. After that, the
+relative differences are ~1e-6 in layer 0 and ~1e-5 at the logits.
+
+The tolerance is relative (`max|diff| ≤ tol × max(1, max|ref|)`) because Qwen3's residual stream contains a few
+values in the thousands (≈ 5900 in layer 27), where an absolute difference of 0.01 is still only ~1e-6 relative.
+`--absolute` switches back to an absolute bound.

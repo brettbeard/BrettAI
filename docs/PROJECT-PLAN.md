@@ -73,8 +73,8 @@ a new tokenizer, architecture changes, and a heavier verification setup.
 | S2 | Download `tokenizer.bin` from the `karpathy/llama2.c` GitHub repo into `models/` | M1 | Claude | file size ≈ 424 KB | [x] (also stories42M, stories110M) |
 | S3 | Install a C compiler (recommended: `winget install zig.zig`) | M1 | Claude | `zig version` | [x] Zig 0.17.1 |
 | S4 | Clone llama2.c into `tools/llama2c/llama2.c/` (git-ignored), build `run.exe` | M1 | Claude | `run.exe stories15M.bin -t 0 -n 20` prints a story | [x] via `tools/llama2c/build.ps1` |
-| S5 | Download `Qwen/Qwen3-0.6B` (`config.json`, `model.safetensors`, `tokenizer.json`, `tokenizer_config.json`) into `models/Qwen3-0.6B/` | M2 | Claude | `model.safetensors` ≈ 1.5 GB | [x] downloaded early |
-| S6 | Create Python venv `tools/.venv` with CPU `torch`, `transformers`, `safetensors` (pinned in `tools/requirements.txt`) | M2 | Claude | `python -c "import transformers"` | [ ] |
+| S5 | Download `Qwen/Qwen3-0.6B` (`config.json`, `model.safetensors`, `tokenizer.json`, `tokenizer_config.json`) into `models/Qwen3-0.6B/` | M2 | Claude | `model.safetensors` ≈ 1.5 GB | [x] downloaded early (+ `generation_config.json`) |
+| S6 | Create Python venv `tools/.venv` with CPU `torch`, `transformers`, `safetensors` (pinned in `tools/requirements.txt`) | M2 | Claude | `python -c "import transformers"` | [x] torch 2.15.0+cpu, transformers 5.27.0 |
 
 Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 
@@ -97,24 +97,24 @@ Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 | M1.14 | Golden tests with auto-skip | pass with models present, skip without | [x] |
 | M1.15 | Docs: README, `VERIFYING.md`, `HOW-IT-WORKS.md` + `GLOSSARY.md` (Llama-2 path) | every step links to a real file/method | [x] |
 | M1.16 | Check stories42M / stories110M (if downloaded) | greedy match vs run.c | [x] |
-| M1.17 | Summary + commit | ✋ wait for review | [~] awaiting your review |
+| M1.17 | Summary + commit | ✋ wait for review | [x] |
 
 ### M2: Qwen3-0.6B
-| ID | Task | Done when |
-|---|---|---|
-| M2.1 | Read `modeling_qwen3.py`, `config.json`, chat template; write `QWEN3-VS-LLAMA2.md` | every row in PLAN.md §4 confirmed or corrected, with citations |
-| M2.2 | `SafetensorsReader` + `BFloat16` | unit test on a tiny hand-built safetensors file; `inspect` lists all Qwen tensors |
-| M2.3 | `Qwen3ModelLoader` (config.json → ModelConfig, tensor-name mapping) | every tensor mapped; unmapped tensor throws |
-| M2.4 | Forward-pass switches: GQA head dim, QK-norm, half-split RoPE, epsilon, theta | `// QWEN3 DIFFERENCE:` on each; TinyStories golden tests still pass |
-| M2.5 | `tools/reference_qwen3.py` (IDs, logits, greedy text, layer dumps) | writes `tests/golden/qwen3_*.json` |
-| M2.6 | `ByteLevelBpeTokenizer` (+ byte↔unicode, special tokens, regex from tokenizer.json) | IDs exactly equal to HF for the prompt set (ASCII, whitespace, CJK, emoji…) |
-| M2.7 | `Utf8StreamDecoder` | emoji split across tokens prints correctly; round-trip tests |
-| M2.8 | Logits comparison | max abs diff within tolerance for first N positions; argmax agrees |
-| M2.9 | Greedy text comparison | identical for ≥ 50 tokens |
-| M2.10 | `ChatTemplate` (ChatML) + stop on `<|im_end|>` | exact prompt string matches HF `apply_chat_template` output |
-| M2.11 | Thinking mode: `--no-think`, dimmed/labeled thinking output | both modes match HF template string |
-| M2.12 | Docs: extend HOW-IT-WORKS + GLOSSARY (GQA, QK-norm, bf16, byte-level BPE…) | links valid |
-| M2.13 | Summary + commit | ✋ wait for review |
+| ID | Task | Done when | Status |
+|---|---|---|---|
+| M2.1 | Read `modeling_qwen3.py`, `config.json`, chat template; write `QWEN3-VS-LLAMA2.md` | every row in PLAN.md §4 confirmed or corrected, with citations | [x] all rows confirmed; head_dim 128 ≠ 1024/16 and duplicate `lm_head` found |
+| M2.2 | `SafetensorsReader` + `BFloat16` | unit test on a tiny hand-built safetensors file; `inspect` lists all Qwen tensors | [x] |
+| M2.3 | `Qwen3ModelLoader` (config.json → ModelConfig, tensor-name mapping) | every tensor mapped; unmapped tensor throws | [x] also validates config (no bias / sliding window / rope_scaling) |
+| M2.4 | Forward-pass switches: GQA head dim, QK-norm, half-split RoPE, epsilon, theta | `// QWEN3 DIFFERENCE:` on each; TinyStories golden tests still pass | [x] TinyStories goldens still pass |
+| M2.5 | `tools/reference_qwen3.py` (IDs, logits, greedy text, layer dumps) | writes `tests/golden/qwen3_*.json` | [x] files are `tests/golden/qwen3/*.json` |
+| M2.6 | `ByteLevelBpeTokenizer` (+ byte↔unicode, special tokens, regex from tokenizer.json) | IDs exactly equal to HF for the prompt set (ASCII, whitespace, CJK, emoji…) | [x] 25 strings exact |
+| M2.7 | `Utf8StreamDecoder` | emoji split across tokens prints correctly; round-trip tests | [x] |
+| M2.8 | Logits comparison | max abs diff within tolerance for first N positions; argmax agrees | [x] max 1.1e-4 (tolerance 2e-3) |
+| M2.9 | Greedy text comparison | identical for ≥ 50 tokens | [x] all 60 tokens, 4 prompts |
+| M2.10 | `ChatTemplate` (ChatML) + stop on `<|im_end|>` | exact prompt string matches HF `apply_chat_template` output | [x] |
+| M2.11 | Thinking mode: `--no-think`, dimmed/labeled thinking output | both modes match HF template string | [x] ANSI dim; plain tags when redirected |
+| M2.12 | Docs: extend HOW-IT-WORKS + GLOSSARY (GQA, QK-norm, bf16, byte-level BPE…) | links valid | [x] + VERIFYING, README |
+| M2.13 | Summary + commit | ✋ wait for review | [~] awaiting your review |
 
 ### M3: Chat CLI
 | ID | Task | Done when |
@@ -155,7 +155,7 @@ Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 | D1 | CLI parsing: hand-written vs `System.CommandLine` | hand-written | accepted |
 | D2 | One `Transformer` with switches vs one class per model | one class with switches | accepted |
 | D3 | Models in git-ignored `models/` folder | yes | accepted |
-| D4 | Allow opt-in `--threads` `Parallel.For` in MatVec (default 1)? | yes, opt-in only | accepted (implement in M2) |
+| D4 | Allow opt-in `--threads` `Parallel.For` in MatVec (default 1)? | yes, opt-in only | accepted; implemented in M2 (`--threads`, results identical) |
 | D5 | Commit small golden JSON files under `tests/golden/` | yes | accepted |
 | D6 | Who does setup tasks S1–S6 (downloads, Zig, Python venv)? | me, with your OK per install | accepted: Claude does setup |
 

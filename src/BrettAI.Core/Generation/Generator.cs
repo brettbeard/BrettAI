@@ -86,6 +86,13 @@ public sealed class Generator
         // tokens: every token fed into the model, plus the last one sampled
         var tokens = new List<int> { promptTokens[0] };
 
+        // Without a BOS, the first prompt token is real text (e.g. "Once"); report it so callers can print it.
+        // (With llama2.c's BOS this never happens: BOS itself has nothing to print.)
+        if (!tokenizer.AddsBos)
+        {
+            onStep?.Invoke(new GenerationStep(-1, -1, promptTokens[0], true, tokenizer.DecodeToken(-1, promptTokens[0]), null));
+        }
+
         var stopwatch = new Stopwatch();
         int token = promptTokens[0];
         int pos = 0;
@@ -114,7 +121,9 @@ public sealed class Generator
             pos++;
 
             // REFERENCE: run.c: "data-dependent terminating condition: the BOS (=1) token delimits sequences".
-            if (options.StopTokenIds.Contains(next))
+            // Only SAMPLED tokens can stop generation. run.c checks every token, which is equivalent there because
+            // BOS never appears inside a prompt, but a chat prompt contains <|im_end|> after each message.
+            if (!isPromptToken && options.StopTokenIds.Contains(next))
             {
                 break;
             }

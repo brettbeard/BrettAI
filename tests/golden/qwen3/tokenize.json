@@ -1,0 +1,494 @@
+{
+ "cases": [
+  {
+   "text": "Hello, world!",
+   "ids": [
+    9707,
+    11,
+    1879,
+    0
+   ],
+   "decoded": "Hello, world!"
+  },
+  {
+   "text": "Once upon a time",
+   "ids": [
+    12522,
+    5193,
+    264,
+    882
+   ],
+   "decoded": "Once upon a time"
+  },
+  {
+   "text": "",
+   "ids": [],
+   "decoded": ""
+  },
+  {
+   "text": " leading space",
+   "ids": [
+    6388,
+    3550
+   ],
+   "decoded": " leading space"
+  },
+  {
+   "text": "multiple   spaces   here",
+   "ids": [
+    35673,
+    256,
+    12621,
+    256,
+    1588
+   ],
+   "decoded": "multiple   spaces   here"
+  },
+  {
+   "text": "trailing spaces   ",
+   "ids": [
+    376,
+    14277,
+    12621,
+    262
+   ],
+   "decoded": "trailing spaces   "
+  },
+  {
+   "text": "tabs\tand\nnewlines\n\n\nend",
+   "ids": [
+    30993,
+    52477,
+    198,
+    931,
+    7969,
+    1406,
+    408
+   ],
+   "decoded": "tabs\tand\nnewlines\n\n\nend"
+  },
+  {
+   "text": "Windows\r\nline\r\nendings",
+   "ids": [
+    13164,
+    319,
+    1056,
+    319,
+    408,
+    819
+   ],
+   "decoded": "Windows\r\nline\r\nendings"
+  },
+  {
+   "text": "I'm sure they'll say it's John's, we'd've known.",
+   "ids": [
+    40,
+    2776,
+    2704,
+    807,
+    3278,
+    1977,
+    432,
+    594,
+    3757,
+    594,
+    11,
+    582,
+    4172,
+    3003,
+    3881,
+    13
+   ],
+   "decoded": "I'm sure they'll say it's John's, we'd've known."
+  },
+  {
+   "text": "I'M SHOUTING, IT'S LOUD",
+   "ids": [
+    40,
+    27603,
+    6434,
+    3656,
+    1718,
+    11,
+    8700,
+    13272,
+    5017,
+    4656
+   ],
+   "decoded": "I'M SHOUTING, IT'S LOUD"
+  },
+  {
+   "text": "The year 2024 had 366 days; pi is 3.14159.",
+   "ids": [
+    785,
+    1042,
+    220,
+    17,
+    15,
+    17,
+    19,
+    1030,
+    220,
+    18,
+    21,
+    21,
+    2849,
+    26,
+    8938,
+    374,
+    220,
+    18,
+    13,
+    16,
+    19,
+    16,
+    20,
+    24,
+    13
+   ],
+   "decoded": "The year 2024 had 366 days; pi is 3.14159."
+  },
+  {
+   "text": "café naïve façade résumé",
+   "ids": [
+    924,
+    58858,
+    94880,
+    586,
+    94872,
+    1021,
+    9333,
+    1242,
+    963
+   ],
+   "decoded": "café naïve façade résumé"
+  },
+  {
+   "text": "é (e + combining acute) should NFC-normalize to é",
+   "ids": [
+    963,
+    320,
+    68,
+    488,
+    34171,
+    29783,
+    8,
+    1265,
+    47205,
+    52083,
+    551,
+    311,
+    3958
+   ],
+   "decoded": "é (e + combining acute) should NFC-normalize to é"
+  },
+  {
+   "text": "日本語のテキストと中文文本",
+   "ids": [
+    101059,
+    102819,
+    15767,
+    56833,
+    61803,
+    70534,
+    19182,
+    104811,
+    108704
+   ],
+   "decoded": "日本語のテキストと中文文本"
+  },
+  {
+   "text": "한국어 텍스트",
+   "ids": [
+    23573,
+    124785,
+    31079,
+    10764,
+    44104,
+    53189
+   ],
+   "decoded": "한국어 텍스트"
+  },
+  {
+   "text": "Привет, мир!",
+   "ids": [
+    53645,
+    26991,
+    8178,
+    11,
+    137144,
+    0
+   ],
+   "decoded": "Привет, мир!"
+  },
+  {
+   "text": "مرحبا بالعالم",
+   "ids": [
+    124122,
+    29825,
+    124671,
+    124476,
+    129634
+   ],
+   "decoded": "مرحبا بالعالم"
+  },
+  {
+   "text": "emoji 😀 test 🦙 family 👨‍👩‍👧‍👦 flag 🇫🇷",
+   "ids": [
+    37523,
+    90316,
+    1273,
+    11162,
+    99,
+    247,
+    2997,
+    61804,
+    101,
+    378,
+    235,
+    145233,
+    378,
+    235,
+    145665,
+    378,
+    235,
+    145988,
+    5181,
+    11162,
+    229,
+    104,
+    145070
+   ],
+   "decoded": "emoji 😀 test 🦙 family 👨‍👩‍👧‍👦 flag 🇫🇷"
+  },
+  {
+   "text": "math 𝐀𝐁𝐂 and ancient 𐌰𐌱",
+   "ids": [
+    10374,
+    81250,
+    238,
+    222,
+    147822,
+    147382,
+    323,
+    13833,
+    220,
+    151247,
+    124594,
+    109
+   ],
+   "decoded": "math 𝐀𝐁𝐂 and ancient 𐌰𐌱"
+  },
+  {
+   "text": "def add(a, b):\n    return a + b  # comment\n",
+   "ids": [
+    750,
+    912,
+    2877,
+    11,
+    293,
+    982,
+    262,
+    470,
+    264,
+    488,
+    293,
+    220,
+    671,
+    3980,
+    198
+   ],
+   "decoded": "def add(a, b):\n    return a + b  # comment\n"
+  },
+  {
+   "text": "{\"json\": [1, 2, 3], \"ok\": true}",
+   "ids": [
+    4913,
+    2236,
+    788,
+    508,
+    16,
+    11,
+    220,
+    17,
+    11,
+    220,
+    18,
+    1125,
+    330,
+    562,
+    788,
+    830,
+    92
+   ],
+   "decoded": "{\"json\": [1, 2, 3], \"ok\": true}"
+  },
+  {
+   "text": "<|im_start|>user\nHi there<|im_end|>\n<|im_start|>assistant\n",
+   "ids": [
+    151644,
+    872,
+    198,
+    13048,
+    1052,
+    151645,
+    198,
+    151644,
+    77091,
+    198
+   ],
+   "decoded": "<|im_start|>user\nHi there<|im_end|>\n<|im_start|>assistant\n"
+  },
+  {
+   "text": "<think>\nLet me think.\n</think>\n\nAnswer.",
+   "ids": [
+    151667,
+    198,
+    10061,
+    752,
+    1744,
+    624,
+    151668,
+    271,
+    16141,
+    13
+   ],
+   "decoded": "<think>\nLet me think.\n</think>\n\nAnswer."
+  },
+  {
+   "text": "Not special: <|im_start without the end, <think without the bracket",
+   "ids": [
+    2623,
+    3281,
+    25,
+    82639,
+    318,
+    4906,
+    2041,
+    279,
+    835,
+    11,
+    366,
+    26865,
+    2041,
+    279,
+    31642
+   ],
+   "decoded": "Not special: <|im_start without the end, <think without the bracket"
+  },
+  {
+   "text": "    indented code\n        more",
+   "ids": [
+    262,
+    1257,
+    15864,
+    2038,
+    198,
+    286,
+    803
+   ],
+   "decoded": "    indented code\n        more"
+  }
+ ],
+ "chat": [
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the capital of France?"
+    }
+   ],
+   "enable_thinking": true,
+   "rendered": "<|im_start|>user\nWhat is the capital of France?<|im_end|>\n<|im_start|>assistant\n",
+   "ids": [
+    151644,
+    872,
+    198,
+    3838,
+    374,
+    279,
+    6722,
+    315,
+    9625,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198
+   ]
+  },
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the capital of France?"
+    }
+   ],
+   "enable_thinking": false,
+   "rendered": "<|im_start|>user\nWhat is the capital of France?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "ids": [
+    151644,
+    872,
+    198,
+    3838,
+    374,
+    279,
+    6722,
+    315,
+    9625,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    151667,
+    271,
+    151668,
+    271
+   ]
+  },
+  {
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful assistant."
+    },
+    {
+     "role": "user",
+     "content": "Hi!"
+    }
+   ],
+   "enable_thinking": false,
+   "rendered": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHi!<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "ids": [
+    151644,
+    8948,
+    198,
+    2610,
+    525,
+    264,
+    10950,
+    17847,
+    13,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    13048,
+    0,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    151667,
+    271,
+    151668,
+    271
+   ]
+  }
+ ]
+}

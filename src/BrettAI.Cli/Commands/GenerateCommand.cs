@@ -3,6 +3,7 @@ using BrettAI.Core;
 using BrettAI.Core.Diagnostics;
 using BrettAI.Core.Generation;
 using BrettAI.Core.Model;
+using BrettAI.Core.Primitives;
 using BrettAI.Core.Sampling;
 using BrettAI.Core.Tokenization;
 
@@ -11,14 +12,15 @@ namespace BrettAI.Cli.Commands;
 /// <summary>`brettai generate`: load a model, run the generation loop, stream the text.</summary>
 public static class GenerateCommand
 {
-    private static readonly string[] ValueOptions = ["model", "tokenizer", "prompt", "steps", "temperature", "top-p", "seed", "dump-activations", "dump-positions"];
-    private static readonly string[] FlagOptions = ["trace", "trace-layers"];
+    private static readonly string[] ValueOptions =
+        ["model", "tokenizer", "prompt", "system", "steps", "temperature", "top-p", "seed", "context", "threads", "dump-activations", "dump-positions"];
+    private static readonly string[] FlagOptions = ["trace", "trace-layers", "chat", "no-think"];
 
     public static int Run(string[] args)
     {
         CommandLineArgs cli = CommandLineArgs.Parse(args, ValueOptions, FlagOptions);
         string modelPath = cli.GetRequiredString("model");
-        string prompt = cli.GetString("prompt") ?? "";
+        string userPrompt = cli.GetString("prompt") ?? "";
 
         // Defaults and validation follow run.c main().
         int steps = Math.Max(0, cli.GetInt("steps", 256));
@@ -35,11 +37,38 @@ public static class GenerateCommand
         }
         bool trace = cli.HasFlag("trace");
         bool traceLayers = cli.HasFlag("trace-layers");
+        TensorMath.ThreadCount = Math.Max(1, cli.GetInt("threads", 1));
 
-        LoadedModel model = ModelLoader.Load(modelPath, cli.GetString("tokenizer"));
+        LoadedModel model = ModelLoader.Load(modelPath, cli.GetString("tokenizer"), cli.GetInt("context", 0));
+        ITokenizer tokenizer = model.Tokenizer;
+
+        // The text actually sent to the model: either the raw prompt, or the prompt wrapped in the chat template.
+        string prompt = userPrompt;
+        bool chat = cli.HasFlag("chat");
+        bool noThink = cli.HasFlag("no-think");
+        if (chat)
+        {
+            if (tokenizer is not ByteLevelBpeTokenizer)
+            {
+                throw new UsageException("--chat needs a chat model (Qwen3); TinyStories is a plain text model.");
+            }
+            var messages = new List<ChatMessage>();
+            string? system = cli.GetString("system");
+            if (system is not null)
+            {
+                messages.Add(new ChatMessage("system", system));
+            }
+            messages.Add(new ChatMessage("user", userPrompt));
+            prompt = ChatTemplate.Render(messages, addGenerationPrompt: true, enableThinking: !noThink);
+        }
+        else if (noThink)
+        {
+            throw new UsageException("--no-think only applies with --chat.");
+        }
+
         var transformer = new Transformer(model.Config, model.Weights);
         var sampler = new Sampler(model.Config.VocabSize, temperature, topP, seed);
-        var generator = new Generator(transformer, model.Tokenizer, sampler);
+        var generator = new Generator(transformer, tokenizer, sampler);
 
         // Optional observers: layer statistics and activation dumps.
         var observers = new List<IActivationObserver>();
@@ -68,8 +97,16 @@ public static class GenerateCommand
             TraceTopK = trace ? 5 : 0,
         };
 
-        var output = new Utf8StreamDecoder();
-        ITokenizer tokenizer = model.Tokenizer;
+        // Thinking display (Qwen3): text between <think> and </think> is shown dimmed.
+        ThinkingTracker? thinking = tokenizer is ByteLevelBpeTokenizer bpe
+            ? new ThinkingTracker(bpe.GetAddedTokenId(ChatTemplate.ThinkStart), bpe.GetAddedTokenId(ChatTemplate.ThinkEnd))
+            : null;
+        var output = new ConsoleTextWriter();
+
+        if (chat && !trace)
+        {
+            Console.Error.WriteLine($"[prompt sent to the model: {Quote(prompt)}]");
+        }
 
         GenerationResult result;
         using (dump)
@@ -79,19 +116,25 @@ public static class GenerateCommand
                 if (trace)
                 {
                     PrintTraceLine(step, tokenizer, layerStats);
+                    return;
                 }
-                else if (tokenizer.IsSafeToPrint(step.Bytes))
+                if (step.IsPromptToken && chat)
                 {
-                    Console.Write(output.Append(step.Bytes));
+                    return; // the chat template is shown once above, not echoed token by token
                 }
+                if (!tokenizer.IsSafeToPrint(step.Bytes))
+                {
+                    return;
+                }
+                ThinkingTracker.TokenKind kind = thinking?.Next(step.NextToken) ?? ThinkingTracker.TokenKind.Text;
+                output.Write(step.Bytes, kind);
             });
         }
-        Console.Write(output.Flush());
-        Console.WriteLine();
+        output.Finish();
 
         int generated = result.Tokens.Count - result.PromptTokens.Length;
         Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"[{result.PromptTokens.Length} prompt tokens, {Math.Max(0, generated)} generated, {result.PositionsProcessed} positions in {result.Elapsed.TotalSeconds:F2}s: {result.TokensPerSecond:F2} tokens/s]"));
+            $"[{result.PromptTokens.Length} prompt tokens, {Math.Max(0, generated)} generated, {result.PositionsProcessed} positions in {result.Elapsed.TotalSeconds:F2}s: {result.TokensPerSecond:F2} tokens/s; threads: {TensorMath.ThreadCount}]"));
         return 0;
     }
 

@@ -29,6 +29,13 @@ public sealed class LayerWeights
     // wo: [Dim, QDim] = mixes the concatenated attention heads back into the hidden state
     public required float[] Wo { get; init; }
 
+    // QWEN3 DIFFERENCE: QK-norm weights. Null for Llama-2 / llama2.c models.
+    // qNorm: [HeadDim] = RMSNorm scale applied to each query head (the same weights for every head)
+    public float[]? QNorm { get; init; }
+
+    // kNorm: [HeadDim] = RMSNorm scale applied to each key head
+    public float[]? KNorm { get; init; }
+
     // feedForwardNorm: [Dim] = RMSNorm scale applied before the feed-forward block
     public required float[] FeedForwardNorm { get; init; }
 
@@ -68,32 +75,35 @@ public sealed class TransformerWeights
     public IReadOnlyList<TensorInfo> ListTensors(ModelConfig config)
     {
         var list = new List<TensorInfo>();
-        list.Add(new TensorInfo("tok_embeddings.weight", [config.VocabSize, config.Dim], TokenEmbedding.Length));
+        list.Add(new TensorInfo("tok_embeddings.weight", [config.VocabSize, config.Dim], TokenEmbedding.Length, "F32", TokenEmbedding.Length * 4L));
         for (int l = 0; l < Layers.Length; l++)
         {
             LayerWeights layer = Layers[l];
             string p = $"layers.{l}.";
-            list.Add(new TensorInfo(p + "attention_norm.weight", [config.Dim], layer.AttentionNorm.Length));
-            list.Add(new TensorInfo(p + "attention.wq.weight", [config.QDim, config.Dim], layer.Wq.Length));
-            list.Add(new TensorInfo(p + "attention.wk.weight", [config.KvDim, config.Dim], layer.Wk.Length));
-            list.Add(new TensorInfo(p + "attention.wv.weight", [config.KvDim, config.Dim], layer.Wv.Length));
-            list.Add(new TensorInfo(p + "attention.wo.weight", [config.Dim, config.QDim], layer.Wo.Length));
-            list.Add(new TensorInfo(p + "ffn_norm.weight", [config.Dim], layer.FeedForwardNorm.Length));
-            list.Add(new TensorInfo(p + "feed_forward.w1.weight", [config.HiddenDim, config.Dim], layer.W1.Length));
-            list.Add(new TensorInfo(p + "feed_forward.w2.weight", [config.Dim, config.HiddenDim], layer.W2.Length));
-            list.Add(new TensorInfo(p + "feed_forward.w3.weight", [config.HiddenDim, config.Dim], layer.W3.Length));
+            list.Add(new TensorInfo(p + "attention_norm.weight", [config.Dim], layer.AttentionNorm.Length, "F32", layer.AttentionNorm.Length * 4L));
+            list.Add(new TensorInfo(p + "attention.wq.weight", [config.QDim, config.Dim], layer.Wq.Length, "F32", layer.Wq.Length * 4L));
+            list.Add(new TensorInfo(p + "attention.wk.weight", [config.KvDim, config.Dim], layer.Wk.Length, "F32", layer.Wk.Length * 4L));
+            list.Add(new TensorInfo(p + "attention.wv.weight", [config.KvDim, config.Dim], layer.Wv.Length, "F32", layer.Wv.Length * 4L));
+            list.Add(new TensorInfo(p + "attention.wo.weight", [config.Dim, config.QDim], layer.Wo.Length, "F32", layer.Wo.Length * 4L));
+            list.Add(new TensorInfo(p + "ffn_norm.weight", [config.Dim], layer.FeedForwardNorm.Length, "F32", layer.FeedForwardNorm.Length * 4L));
+            list.Add(new TensorInfo(p + "feed_forward.w1.weight", [config.HiddenDim, config.Dim], layer.W1.Length, "F32", layer.W1.Length * 4L));
+            list.Add(new TensorInfo(p + "feed_forward.w2.weight", [config.Dim, config.HiddenDim], layer.W2.Length, "F32", layer.W2.Length * 4L));
+            list.Add(new TensorInfo(p + "feed_forward.w3.weight", [config.HiddenDim, config.Dim], layer.W3.Length, "F32", layer.W3.Length * 4L));
         }
-        list.Add(new TensorInfo("norm.weight", [config.Dim], FinalNorm.Length));
+        list.Add(new TensorInfo("norm.weight", [config.Dim], FinalNorm.Length, "F32", FinalNorm.Length * 4L));
         if (!ReferenceEquals(Classifier, TokenEmbedding))
         {
-            list.Add(new TensorInfo("output.weight", [config.VocabSize, config.Dim], Classifier.Length));
+            list.Add(new TensorInfo("output.weight", [config.VocabSize, config.Dim], Classifier.Length, "F32", Classifier.Length * 4L));
         }
         return list;
     }
 }
 
-/// <summary>A tensor's name and shape, for display. ElementCount is the actual array length (checked against the shape).</summary>
-public sealed record TensorInfo(string Name, int[] Shape, long ElementCount, string StoredDType = "F32")
+/// <summary>
+/// A tensor's name and shape, for display. ElementCount is the actual array length (checked against the shape).
+/// StoredBytes is the size in the model file (e.g. 2 bytes per element for bf16).
+/// </summary>
+public sealed record TensorInfo(string Name, int[] Shape, long ElementCount, string StoredDType, long StoredBytes)
 {
     public long ShapeElementCount
     {

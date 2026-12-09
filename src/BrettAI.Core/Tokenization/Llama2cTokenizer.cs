@@ -59,6 +59,8 @@ public sealed class Llama2cTokenizer : ITokenizer
 
     public int VocabSize => pieces.Length;
 
+    public bool AddsBos => true;
+
     public static Llama2cTokenizer Load(string path)
     {
         using FileStream stream = File.OpenRead(path);

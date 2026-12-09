@@ -5,22 +5,25 @@ loops, no ML libraries. The goal is to *see* every step of how a language model 
 and to be able to step through it in the debugger.
 
 It follows Andrej Karpathy's [llama2.c](https://github.com/karpathy/llama2.c) `run.c` closely, and its output
-is verified **token for token** against it.
+is verified **token for token** against it. It also runs **Qwen3-0.6B**, a real chat model with a "thinking"
+mode, verified against Hugging Face `transformers`.
 
 | Milestone | Status |
 |---|---|
 | M1: TinyStories (Llama-2 architecture, llama2.c format) | done: matches llama2.c exactly |
-| M2: Qwen3-0.6B (safetensors, byte-level BPE, chat template) | planned |
+| M2: Qwen3-0.6B (safetensors, byte-level BPE, chat template) | done: token ids exact, logits within 1.1e-4, greedy text identical |
 | M3: Chat CLI | planned |
 
 Start with [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): it follows one token through the whole engine.
-Terms are explained in [docs/GLOSSARY.md](docs/GLOSSARY.md).
+Terms are explained in [docs/GLOSSARY.md](docs/GLOSSARY.md). How Qwen3 differs from Llama-2:
+[docs/QWEN3-VS-LLAMA2.md](docs/QWEN3-VS-LLAMA2.md).
 
 ## Requirements
 
 - .NET 10 SDK
 - The model files (below), not included in the repo
-- Only for regenerating reference outputs: Zig (C compiler) for llama2.c; see [docs/VERIFYING.md](docs/VERIFYING.md)
+- Only for regenerating reference outputs: Zig (C compiler) for llama2.c, Python + `transformers` for Qwen3; see
+  [docs/VERIFYING.md](docs/VERIFYING.md)
 
 ## Download the models
 
@@ -33,6 +36,12 @@ curl.exe -L -o models/tokenizer.bin   https://github.com/karpathy/llama2.c/raw/m
 # optional, bigger TinyStories models:
 curl.exe -L -o models/stories42M.bin  https://huggingface.co/karpathy/tinyllamas/resolve/main/stories42M.bin
 curl.exe -L -o models/stories110M.bin https://huggingface.co/karpathy/tinyllamas/resolve/main/stories110M.bin
+
+# Qwen3-0.6B (about 1.5 GB)
+mkdir models/Qwen3-0.6B
+foreach ($f in "config.json", "generation_config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json") {
+    curl.exe -L -o "models/Qwen3-0.6B/$f" "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/main/$f"
+}
 ```
 
 ## Build, run, test
@@ -56,33 +65,44 @@ $brettai = "src/BrettAI.Cli/bin/Release/net10.0/brettai.exe"
 # What's inside the model file?
 & $brettai inspect models/stories15M.bin
 
+# Qwen3: point --model at the folder. Use --threads to spread the matrix multiplies over cores.
+& $brettai generate --model models/Qwen3-0.6B --prompt "Once upon a time" --steps 60 --temperature 0 --threads 8
+& $brettai generate --model models/Qwen3-0.6B --chat --no-think --prompt "Write a haiku about debugging." --threads 8
+& $brettai generate --model models/Qwen3-0.6B --chat --prompt "What is 17 + 25?" --steps 1000 --threads 8   # thinking shown dimmed
+& $brettai generate --model models/Qwen3-0.6B --chat --system "You are a pirate." --prompt "Hi!" --no-think --threads 8
+& $brettai tokenize "Hello, café 😀 <|im_end|>" --model models/Qwen3-0.6B
+& $brettai inspect models/Qwen3-0.6B
+
 # Tests (golden tests skip themselves if the models aren't downloaded)
 dotnet test
 ```
 
-`--tokenizer` defaults to `tokenizer.bin` next to the model file. Use a Release build for generation: Debug
-builds are several times slower.
+`--tokenizer` defaults to `tokenizer.bin` next to the model file (TinyStories) or `tokenizer.json` in the model
+folder (Qwen3). `--context N` sets the KV cache size (Qwen3 default 2048; the model supports 40,960).
+`--threads N` (default 1) parallelizes `MatVec` over output rows and gives identical results. Use a Release build
+for generation: Debug builds are several times slower.
 
 ## Layout
 
 ```
 src/BrettAI.Core/      the engine
   Config/              ModelConfig: the hyperparameters
-  Weights/             TransformerWeights + Llama2cCheckpointReader
+  Weights/             TransformerWeights, Llama2cCheckpointReader, SafetensorsReader, BFloat16, Qwen3ModelLoader
   Primitives/          TensorMath (MatVec, RmsNorm, Softmax, SiLU, ArgMax), Rope
   Model/               Transformer.Forward, KvCache, RunState
-  Tokenization/        Llama2cTokenizer, Utf8StreamDecoder
+  Tokenization/        Llama2cTokenizer, ByteLevelBpeTokenizer (+ ByteToUnicode), Utf8StreamDecoder
   Sampling/            Sampler (greedy / temperature / top-p), XorShiftRng
-  Generation/          Generator: the token loop
+  Generation/          Generator (the token loop), ChatTemplate, ThinkingTracker
   Diagnostics/         --trace, --trace-layers, --dump-activations
 src/BrettAI.Cli/       brettai generate | tokenize | inspect
-tests/BrettAI.Tests/   unit tests + golden tests against llama2.c
-tests/golden/          saved reference outputs from llama2.c
-tools/                 llama2.c reference build, activation comparison
-docs/                  PLAN, PROJECT-PLAN, HOW-IT-WORKS, GLOSSARY, VERIFYING
+tests/BrettAI.Tests/   unit tests + golden tests against llama2.c and transformers
+tests/golden/          saved reference outputs (llama2c/, qwen3/)
+tools/                 llama2.c reference build, reference_qwen3.py, activation comparison
+docs/                  PLAN, PROJECT-PLAN, HOW-IT-WORKS, GLOSSARY, VERIFYING, QWEN3-VS-LLAMA2
 ```
 
 ## Credits
 
 The Llama-2 inference logic is a port of [llama2.c](https://github.com/karpathy/llama2.c) by Andrej Karpathy (MIT
 license). The TinyStories models are from [karpathy/tinyllamas](https://huggingface.co/karpathy/tinyllamas).
+Qwen3-0.6B is by the Qwen team ([Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B), Apache 2.0).

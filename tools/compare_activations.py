@@ -11,7 +11,11 @@ Producers:
     (Milestone 2:   tools/reference_qwen3.py --dump-activations ref.txt)
 
 Usage:
-    python tools/compare_activations.py ours.txt ref.txt [--tolerance 1e-4] [--all]
+    python tools/compare_activations.py ours.txt ref.txt [--tolerance 1e-4] [--absolute] [--all]
+
+Tolerance is RELATIVE by default: a checkpoint passes if  max|ours - ref| <= tolerance * max(1, max|ref|).
+Hidden states can contain a few very large values (Qwen3's residual stream reaches several thousand), and an
+error of 0.01 on a value of 6000 is a rounding difference, not a bug. --absolute uses a plain absolute bound.
 
 The checkpoints are listed in forward-pass order (per position: embedding, then per layer attn_norm,
 q_rope, k_rope, attn_heads, x_after_attn, ffn_out, x_after_ffn, then final_norm, logits). The FIRST checkpoint
@@ -56,7 +60,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("ours")
     parser.add_argument("reference")
-    parser.add_argument("--tolerance", type=float, default=1e-4, help="max allowed absolute difference (default 1e-4)")
+    parser.add_argument("--tolerance", type=float, default=1e-4, help="allowed difference, relative to the vector's scale (default 1e-4)")
+    parser.add_argument("--absolute", action="store_true", help="treat --tolerance as an absolute bound")
     parser.add_argument("--all", action="store_true", help="print every checkpoint, not just up to the first divergence")
     args = parser.parse_args()
 
@@ -80,9 +85,10 @@ def main():
         max_diff = max(diffs) if diffs else 0.0
         worst = diffs.index(max_diff) if diffs else 0
         compared += 1
-        status = "ok" if max_diff <= args.tolerance else "DIVERGES"
+        scale = 1.0 if args.absolute else max(1.0, max(abs(v) for v in b) if b else 1.0)
+        status = "ok" if max_diff <= args.tolerance * scale else "DIVERGES"
         if args.all or status != "ok":
-            print(f"{describe(key)}: max |diff| = {max_diff:.3e} at index {worst} "
+            print(f"{describe(key)}: max |diff| = {max_diff:.3e} (relative {max_diff / scale:.1e}) at index {worst} "
                   f"(ours {a[worst]:.7g}, ref {b[worst]:.7g})  {status}")
         if status != "ok" and first_bad is None:
             first_bad = key

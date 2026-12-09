@@ -11,6 +11,12 @@ public interface ITokenizer
 {
     int VocabSize { get; }
 
+    /// <summary>
+    /// True if Encode() puts a start-of-sequence token (BOS) first. llama2.c: yes (id 1). Qwen3: no.
+    /// When there is no BOS, the first prompt token is real text that should be shown.
+    /// </summary>
+    bool AddsBos { get; }
+
     /// <summary>Text -> token ids, including any start-of-sequence token the model expects.</summary>
     int[] Encode(string text);
 

@@ -1,0 +1,4 @@
+# Python reference tooling (Milestone 2). Not needed to build or test BrettAI.
+# Install CPU-only torch first (see docs/VERIFYING.md), then: pip install -r tools/requirements.txt
+transformers>=4.51
+safetensors

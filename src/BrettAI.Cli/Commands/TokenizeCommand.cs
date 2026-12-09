@@ -36,12 +36,12 @@ public static class TokenizeCommand
         string? modelPath = cli.GetString("model");
         if (modelPath is not null)
         {
-            return ModelLoader.Load(modelPath, tokenizerPath).Tokenizer;
+            return ModelLoader.LoadTokenizer(modelPath, tokenizerPath);
         }
         if (tokenizerPath is not null && tokenizerPath.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
         {
             return Llama2cTokenizer.Load(tokenizerPath);
         }
-        throw new UsageException("tokenize needs --model <file> or --tokenizer <tokenizer.bin>.");
+        throw new UsageException("tokenize needs --model <file or folder> or --tokenizer <tokenizer.bin>.");
     }
 }

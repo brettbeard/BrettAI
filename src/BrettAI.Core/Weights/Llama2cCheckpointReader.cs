@@ -70,6 +70,10 @@ public static class Llama2cCheckpointReader
             // REFERENCE: run.c rmsnorm() hard-codes ss += 1e-5f.
             NormEpsilon = 1e-5f,
             SharedClassifier = sharedClassifier,
+            // REFERENCE: run.c forward() rotates adjacent pairs (vec[i], vec[i+1]).
+            RopeStyle = RopeStyle.Interleaved,
+            UseQkNorm = false,
+            Architecture = "llama2.c",
         };
 
         // ---- 2. Weights, in file order ----

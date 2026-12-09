@@ -121,4 +121,32 @@ public class TensorMathTests
         Assert.Equal(1, TensorMath.ArgMax([0.1f, 0.9f, 0.9f])); // tie: first one wins, like run.c
         Assert.Equal(0, TensorMath.ArgMax([-5f]));
     }
+
+    [Fact]
+    public void MatVec_GivesIdenticalResultsWithAnyThreadCount()
+    {
+        // Threads split the ROWS; each row is still summed left to right, so results are bit-identical.
+        var random = new Random(1);
+        const int inDim = 257, outDim = 300;
+        float[] w = new float[inDim * outDim];
+        float[] x = new float[inDim];
+        for (int i = 0; i < w.Length; i++) w[i] = (float)(random.NextDouble() - 0.5);
+        for (int i = 0; i < x.Length; i++) x[i] = (float)(random.NextDouble() - 0.5);
+
+        int saved = TensorMath.ThreadCount;
+        try
+        {
+            float[] single = new float[outDim];
+            float[] multi = new float[outDim];
+            TensorMath.ThreadCount = 1;
+            TensorMath.MatVec(single, x, w, inDim, outDim);
+            TensorMath.ThreadCount = 8;
+            TensorMath.MatVec(multi, x, w, inDim, outDim);
+            Assert.Equal(single, multi);
+        }
+        finally
+        {
+            TensorMath.ThreadCount = saved;
+        }
+    }
 }

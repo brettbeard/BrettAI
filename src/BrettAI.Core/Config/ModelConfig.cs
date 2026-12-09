@@ -49,6 +49,23 @@ public sealed record ModelConfig
     /// <summary>True when the output classifier reuses the token embedding table ("tied embeddings").</summary>
     public required bool SharedClassifier { get; init; }
 
+    // ---- Architecture switches: the real differences between Llama-2 (llama2.c) and Qwen3. ----
+
+    /// <summary>
+    /// Which elements of a head RoPE rotates together.
+    /// QWEN3 DIFFERENCE: llama2.c pairs neighbours (0,1),(2,3)...; Hugging Face Qwen3 pairs i with i + headDim/2.
+    /// </summary>
+    public required RopeStyle RopeStyle { get; init; }
+
+    /// <summary>
+    /// QWEN3 DIFFERENCE: Qwen3 applies an RMSNorm to every query head and every key head (separate learned
+    /// weights for q and k, shared across heads) right after the projections and before RoPE. Llama-2 doesn't.
+    /// </summary>
+    public required bool UseQkNorm { get; init; }
+
+    /// <summary>A short name for display, e.g. "llama2.c" or "qwen3".</summary>
+    public required string Architecture { get; init; }
+
     // ---- Derived sizes. Computed, never stored, so they can't disagree with the values above. ----
 
     /// <summary>Size of all query heads concatenated: NHeads * HeadDim.</summary>
@@ -62,4 +79,14 @@ public sealed record ModelConfig
     /// REFERENCE: run.c forward(): kv_mul = n_heads / n_kv_heads.
     /// </summary>
     public int KvMul => NHeads / NKvHeads;
+}
+
+/// <summary>How RoPE groups a head's elements into 2-D pairs. See Rope.cs.</summary>
+public enum RopeStyle
+{
+    /// <summary>Adjacent pairs: (0,1), (2,3), (4,5), ... As in Meta's original Llama code and llama2.c.</summary>
+    Interleaved,
+
+    /// <summary>First half with second half: (0, d/2), (1, d/2+1), ... As in Hugging Face's rotate_half(), used by Qwen3.</summary>
+    HalfSplit,
 }

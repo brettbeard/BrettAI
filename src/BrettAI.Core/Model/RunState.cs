@@ -20,6 +20,8 @@ public sealed class RunState
         Xb2 = new float[config.Dim];
         AttentionOutput = new float[config.QDim];
         Q = new float[config.QDim];
+        K = new float[config.KvDim];
+        V = new float[config.KvDim];
         AttentionScores = new float[config.MaxSeqLen];
         Hb = new float[config.HiddenDim];
         Hb2 = new float[config.HiddenDim];
@@ -41,6 +43,12 @@ public sealed class RunState
 
     // q: [QDim] = the query vector for the current token, all heads concatenated
     public float[] Q { get; }
+
+    // k: [KvDim] = the key vector for the current token, all KV heads (copied into the KV cache once ready)
+    public float[] K { get; }
+
+    // v: [KvDim] = the value vector for the current token, all KV heads (copied into the KV cache)
+    public float[] V { get; }
 
     // attentionScores: [MaxSeqLen] = for the head being processed: score of the current token against
     // each earlier position, then (after softmax) how much attention it pays to each position.
