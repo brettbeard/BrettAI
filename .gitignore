@@ -1,0 +1,29 @@
+# --- Model files: never commit (large, and licensed separately). See README for downloads. ---
+models/
+*.bin
+*.safetensors
+*.gguf
+# Reference C build output
+tools/llama2c/run
+tools/llama2c/run.exe
+tools/llama2c/llama2.c/
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- .NET build output ---
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
