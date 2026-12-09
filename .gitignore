@@ -4,8 +4,8 @@ models/
 *.safetensors
 *.gguf
 # Reference C build output
-tools/llama2c/run
-tools/llama2c/run.exe
+tools/llama2c/bin/
+tools/llama2c/build/
 tools/llama2c/llama2.c/
 
 # --- Python ---

@@ -1,0 +1,106 @@
+# Verifying BrettAI against reference implementations
+
+BrettAI's correctness is defined by comparison: the same input must give the same output as a trusted
+reference. This page explains how the reference outputs are produced and how to debug a mismatch.
+
+You only need these tools to **regenerate** reference outputs or to debug. The saved outputs in
+`tests/golden/` are committed, so `dotnet test` works without them.
+
+## Milestone 1: llama2.c (`run.c`)
+
+### 1. Build llama2.c on Windows
+
+llama2.c is a single C file. On Windows we compile it with Zig, which bundles a C compiler (clang) and the
+MinGW Windows headers in one ~50 MB download, with no Visual Studio required.
+
+```powershell
+winget install zig.zig        # once
+./tools/llama2c/build.ps1     # clones llama2.c into tools/llama2c/llama2.c and builds two programs
+```
+
+This produces:
+
+| Program | What it is |
+|---|---|
+| `tools/llama2c/bin/run.exe` | Karpathy's `run.c`, unmodified apart from a MinGW build fix |
+| `tools/llama2c/bin/brettai_ref.exe` | `run.c` plus [`brettai_ref.c`](../tools/llama2c/brettai_ref.c): prints token IDs, activations and RNG values as JSON |
+
+`build.ps1` applies two small patches to a *copy* of the sources (the clone stays pristine):
+
+- [`win-mingw.patch`](../tools/llama2c/win-mingw.patch): llama2.c's `win.c` defines `clock_gettime`, which
+  MinGW already provides; the patch removes the duplicate.
+- [`dump.patch`](../tools/llama2c/dump.patch): adds `BRETTAI_DUMP_HOOK(...)` calls inside `forward()`, all behind
+  `#ifdef BRETTAI_DUMP`, so `run.exe` is unaffected.
+
+The compiler flags matter. `-O2 -ffp-contract=off -mcpu=baseline` and **no** `-ffast-math` keep the C compiler
+from reordering float additions or fusing multiply-adds, so `run.c` rounds the same way BrettAI's plain C#
+loops do. (On Linux/WSL the equivalent is `gcc -O2 -ffp-contract=off -o run run.c -lm`.)
+
+### 2. Run it
+
+```powershell
+./tools/llama2c/bin/run.exe models/stories15M.bin -z models/tokenizer.bin -t 0 -n 200 -i "Once upon a time"
+./src/BrettAI.Cli/bin/Release/net10.0/brettai.exe generate --model models/stories15M.bin --prompt "Once upon a time" --steps 200 --temperature 0
+```
+
+The two stories are identical. (`run.exe` writes Windows line endings because C's stdout is in text mode, so
+a byte-level `diff` shows every line as changed; compare ignoring `\r`.)
+
+Flag mapping:
+
+| run.c | brettai | meaning |
+|---|---|---|
+| `-t` | `--temperature` | 0 = greedy |
+| `-p` | `--top-p` | nucleus sampling |
+| `-s` | `--seed` | RNG seed |
+| `-n` | `--steps` | total positions including the prompt |
+| `-i` | `--prompt` | |
+| `-z` | `--tokenizer` | |
+
+### 3. Golden files and golden tests
+
+```powershell
+pwsh ./tools/llama2c/make_golden.ps1
+```
+
+writes `tests/golden/llama2c/`:
+
+| File | Content |
+|---|---|
+| `encode.json` | `run.c encode()` token IDs for 12 prompts (ASCII, whitespace, newlines, digits, accents, Japanese, emoji) |
+| `stories15M_greedy.json` | greedy generation, "Once upon a time", 200 steps |
+| `stories15M_greedy_empty.json` | greedy generation from an empty prompt |
+| `stories15M_topp_seed42.json` | temperature 0.8, top-p 0.9, seed 42 |
+| `stories15M_mult_seed7.json` | temperature 1.0, top-p off, seed 7 |
+| `stories42M_greedy.json`, `stories110M_greedy.json` | greedy, bigger models (if downloaded) |
+| `rng.json` | the first 10 values of run.c's xorshift RNG for seed 42 |
+
+The tests in [`Llama2cGoldenTests.cs`](../tests/BrettAI.Tests/Llama2cGoldenTests.cs) and
+[`Llama2cTokenizerTests.cs`](../tests/BrettAI.Tests/Llama2cTokenizerTests.cs) require the token sequences to be
+**identical**, including the sampled runs (which works because BrettAI ports run.c's RNG exactly).
+
+### 4. When outputs differ: compare layer by layer
+
+Both engines can write every intermediate vector of the forward pass to a text file, in the same format:
+
+```powershell
+$S = "$env:TEMP/brettai"; mkdir $S -Force
+./src/BrettAI.Cli/bin/Release/net10.0/brettai.exe generate --model models/stories15M.bin --prompt "Once upon a time" --steps 8 --temperature 0 --dump-activations $S/ours.txt --dump-positions 4
+./tools/llama2c/bin/brettai_ref.exe generate models/stories15M.bin models/tokenizer.bin "Once upon a time" 8 0 0.9 1 $S/ref.txt 4
+python tools/compare_activations.py $S/ours.txt $S/ref.txt            # stops at the first divergence
+python tools/compare_activations.py $S/ours.txt $S/ref.txt --all      # every checkpoint
+```
+
+The checkpoints, in forward-pass order, are: `embedding`, then per layer `attn_norm`, `q_rope`, `k_rope`,
+`attn_heads`, `x_after_attn`, `ffn_out`, `x_after_ffn`, then `final_norm` and `logits`. The first checkpoint
+that differs points at the operation with the bug.
+
+**What to expect.** With `--tolerance 0` the first difference appears at layer 0 `ffn_out`, about 6e-8: everything
+before it is bit-identical. `ffn_out` is the first place that calls `exp()` on non-trivial values (inside SiLU), and
+.NET's `MathF.Exp` and the C library's `expf` may differ in the last bit. Those tiny differences grow a little
+through the layers (logits differ by about 2e-5) but never change which token is chosen. With the default
+tolerance of 1e-4 all checkpoints agree.
+
+## Milestone 2: Hugging Face transformers (Qwen3)
+
+To be added in Milestone 2: `tools/reference_qwen3.py`.

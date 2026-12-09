@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The engine: model loading, tokenizers, forward pass, sampling. BCL only, no packages. -->
+</Project>

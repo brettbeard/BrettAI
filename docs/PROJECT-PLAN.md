@@ -62,42 +62,42 @@ a new tokenizer, architecture changes, and a heavier verification setup.
 - [x] M0.1 Write `docs/PLAN.md` (technical design).
 - [x] M0.2 Initialize git, `.gitignore` excluding model files.
 - [x] M0.3 Write this project plan.
-- [ ] M0.4 **You:** review both plans and answer the pending decisions in §5.
+- [x] M0.4 **You:** review both plans and answer the pending decisions in §5. (2026-12-09: all recommendations accepted)
 
 **Done when:** decisions D1–D6 are answered.
 
 ### S: Setup (prerequisites)
-| ID | Task | Needed by | Who (D6) | Smoke check |
-|---|---|---|---|---|
-| S1 | Download `stories15M.bin` from `huggingface.co/karpathy/tinyllamas` into `models/` | M1 | tbd | file size ≈ 58 MB |
-| S2 | Download `tokenizer.bin` from the `karpathy/llama2.c` GitHub repo into `models/` | M1 | tbd | file size ≈ 424 KB |
-| S3 | Install a C compiler (recommended: `winget install zig.zig`) | M1 | tbd | `zig version` |
-| S4 | Clone llama2.c into `tools/llama2c/llama2.c/` (git-ignored), build `run.exe` | M1 | tbd | `run.exe stories15M.bin -t 0 -n 20` prints a story |
-| S5 | Download `Qwen/Qwen3-0.6B` (`config.json`, `model.safetensors`, `tokenizer.json`, `tokenizer_config.json`) into `models/Qwen3-0.6B/` | M2 | tbd | `model.safetensors` ≈ 1.5 GB |
-| S6 | Create Python venv `tools/.venv` with CPU `torch`, `transformers`, `safetensors` (pinned in `tools/requirements.txt`) | M2 | tbd | `python -c "import transformers"` |
+| ID | Task | Needed by | Who (D6) | Smoke check | Status |
+|---|---|---|---|---|---|
+| S1 | Download `stories15M.bin` from `huggingface.co/karpathy/tinyllamas` into `models/` | M1 | Claude | file size ≈ 58 MB | [x] |
+| S2 | Download `tokenizer.bin` from the `karpathy/llama2.c` GitHub repo into `models/` | M1 | Claude | file size ≈ 424 KB | [x] (also stories42M, stories110M) |
+| S3 | Install a C compiler (recommended: `winget install zig.zig`) | M1 | Claude | `zig version` | [x] Zig 0.17.1 |
+| S4 | Clone llama2.c into `tools/llama2c/llama2.c/` (git-ignored), build `run.exe` | M1 | Claude | `run.exe stories15M.bin -t 0 -n 20` prints a story | [x] via `tools/llama2c/build.ps1` |
+| S5 | Download `Qwen/Qwen3-0.6B` (`config.json`, `model.safetensors`, `tokenizer.json`, `tokenizer_config.json`) into `models/Qwen3-0.6B/` | M2 | Claude | `model.safetensors` ≈ 1.5 GB | [x] downloaded early |
+| S6 | Create Python venv `tools/.venv` with CPU `torch`, `transformers`, `safetensors` (pinned in `tools/requirements.txt`) | M2 | Claude | `python -c "import transformers"` | [ ] |
 
 Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 
 ### M1: TinyStories (port of llama2.c `run.c`)
-| ID | Task | Done when |
-|---|---|---|
-| M1.1 | Scaffold solution: Core, Cli, Tests on `net10.0`, nullable, warnings as errors | `dotnet build` + `dotnet test` green; `brettai --help` runs |
-| M1.2 | `TensorMath`: MatVec, RmsNorm, Softmax, Silu, ArgMax | hand-calculated unit tests pass, incl. softmax on `[1000,1001,1002]` |
-| M1.3 | `Rope` (interleaved pairs, run.c style) | 4-element test at pos 0 (identity) and pos 1 |
-| M1.4 | `ModelConfig` + `Llama2cCheckpointReader` + `TransformerWeights` | reader asserts bytes consumed = file size; shared-classifier rule tested |
-| M1.5 | `brettai inspect` for .bin | prints config, tensor table, ~15M params |
-| M1.6 | `Llama2cTokenizer` encode/decode | round-trip tests; IDs equal run.c's for 5+ prompts (golden JSON) |
-| M1.7 | `brettai tokenize` | prints ID + piece per token |
-| M1.8 | `Transformer.Forward` + `KvCache` + `RunState` | produces finite logits; feeds M1.10 |
-| M1.9 | `XorShiftRng` + `Sampler` (greedy, temperature, top-p) | RNG sequence equals run.c's for a seed; top-p unit tests |
-| M1.10 | `Generator` + `brettai generate` + tok/s timing | **greedy output = run.c token for token** (stories15M, 200 steps) |
-| M1.11 | Seeded sampling parity | `-t 0.8 -s 42` output = run.c's |
-| M1.12 | `--trace` (top-5 per token, optional layer stats) | visible in CLI; snapshot test of formatting |
-| M1.13 | Activation dump + `tools/llama2c/dump.patch` + `compare_activations.py` | runs end-to-end on stories15M (kept even if M1.10 passed first time) |
-| M1.14 | Golden tests with auto-skip | pass with models present, skip without |
-| M1.15 | Docs: README, `VERIFYING.md`, `HOW-IT-WORKS.md` + `GLOSSARY.md` (Llama-2 path) | every step links to a real file/method |
-| M1.16 | Check stories42M / stories110M (if downloaded) | greedy match vs run.c |
-| M1.17 | Summary + commit | ✋ wait for review |
+| ID | Task | Done when | Status |
+|---|---|---|---|
+| M1.1 | Scaffold solution: Core, Cli, Tests on `net10.0`, nullable, warnings as errors | `dotnet build` + `dotnet test` green; `brettai --help` runs | [x] |
+| M1.2 | `TensorMath`: MatVec, RmsNorm, Softmax, Silu, ArgMax | hand-calculated unit tests pass, incl. softmax on `[1000,1001,1002]` | [x] |
+| M1.3 | `Rope` (interleaved pairs, run.c style) | 4-element test at pos 0 (identity) and pos 1 | [x] |
+| M1.4 | `ModelConfig` + `Llama2cCheckpointReader` + `TransformerWeights` | reader asserts bytes consumed = file size; shared-classifier rule tested | [x] |
+| M1.5 | `brettai inspect` for .bin | prints config, tensor table, ~15M params | [x] |
+| M1.6 | `Llama2cTokenizer` encode/decode | round-trip tests; IDs equal run.c's for 5+ prompts (golden JSON) | [x] |
+| M1.7 | `brettai tokenize` | prints ID + piece per token | [x] |
+| M1.8 | `Transformer.Forward` + `KvCache` + `RunState` | produces finite logits; feeds M1.10 | [x] |
+| M1.9 | `XorShiftRng` + `Sampler` (greedy, temperature, top-p) | RNG sequence equals run.c's for a seed; top-p unit tests | [x] |
+| M1.10 | `Generator` + `brettai generate` + tok/s timing | **greedy output = run.c token for token** (stories15M, 200 steps) | [x] |
+| M1.11 | Seeded sampling parity | `-t 0.8 -s 42` output = run.c's | [x] |
+| M1.12 | `--trace` (top-5 per token, optional layer stats) | visible in CLI; snapshot test of formatting | [x] verified manually (no snapshot test) |
+| M1.13 | Activation dump + `tools/llama2c/dump.patch` + `compare_activations.py` | runs end-to-end on stories15M (kept even if M1.10 passed first time) | [x] |
+| M1.14 | Golden tests with auto-skip | pass with models present, skip without | [x] |
+| M1.15 | Docs: README, `VERIFYING.md`, `HOW-IT-WORKS.md` + `GLOSSARY.md` (Llama-2 path) | every step links to a real file/method | [x] |
+| M1.16 | Check stories42M / stories110M (if downloaded) | greedy match vs run.c | [x] |
+| M1.17 | Summary + commit | ✋ wait for review | [~] awaiting your review |
 
 ### M2: Qwen3-0.6B
 | ID | Task | Done when |
@@ -148,16 +148,16 @@ Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 
 ---
 
-## 5. Pending decisions (need your answers)
+## 5. Decisions
 
 | ID | Decision | Recommendation | Answer |
 |---|---|---|---|
-| D1 | CLI parsing: hand-written vs `System.CommandLine` | hand-written | |
-| D2 | One `Transformer` with switches vs one class per model | one class with switches | |
-| D3 | Models in git-ignored `models/` folder | yes | |
-| D4 | Allow opt-in `--threads` `Parallel.For` in MatVec (default 1)? | yes, opt-in only | |
-| D5 | Commit small golden JSON files under `tests/golden/` | yes | |
-| D6 | Who does setup tasks S1–S6 (downloads, Zig, Python venv)? | me, with your OK per install | |
+| D1 | CLI parsing: hand-written vs `System.CommandLine` | hand-written | accepted |
+| D2 | One `Transformer` with switches vs one class per model | one class with switches | accepted |
+| D3 | Models in git-ignored `models/` folder | yes | accepted |
+| D4 | Allow opt-in `--threads` `Parallel.For` in MatVec (default 1)? | yes, opt-in only | accepted (implement in M2) |
+| D5 | Commit small golden JSON files under `tests/golden/` | yes | accepted |
+| D6 | Who does setup tasks S1–S6 (downloads, Zig, Python venv)? | me, with your OK per install | accepted: Claude does setup |
 
 ---
 

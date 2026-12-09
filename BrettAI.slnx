@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BrettAI.Cli/BrettAI.Cli.csproj" />
+    <Project Path="src/BrettAI.Core/BrettAI.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BrettAI.Tests/BrettAI.Tests.csproj" />
+  </Folder>
+</Solution>

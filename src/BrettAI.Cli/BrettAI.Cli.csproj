@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The executable is called brettai(.exe) -->
+    <AssemblyName>brettai</AssemblyName>
+    <RootNamespace>BrettAI.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BrettAI.Core\BrettAI.Core.csproj" />
+  </ItemGroup>
+</Project>

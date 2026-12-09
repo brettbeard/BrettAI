@@ -67,11 +67,11 @@ BrettAI.Core/
 │  ├─ SafetensorsReader.cs            reads the JSON header + raw tensor bytes; lists tensors for `inspect`
 │  ├─ BFloat16.cs                     bf16 -> fp32 conversion, with the "what is bf16" explanation
 │  └─ Qwen3ModelLoader.cs             config.json -> ModelConfig; safetensors names -> TransformerWeights
-├─ Math/
-│  └─ TensorMath.cs                   MatVec, RmsNorm, Softmax, Silu, AddInPlace, ArgMax
+├─ Primitives/                        (named Primitives, not Math, so it doesn't shadow System.Math)
+│  ├─ TensorMath.cs                   MatVec, RmsNorm, Softmax, Silu, AddInPlace, ArgMax
+│  └─ Rope.cs                         ApplyRope with two pairing conventions (see §4)
 ├─ Model/
 │  ├─ Transformer.cs                  Forward(token, pos) -> logits. Reads like a recipe.
-│  ├─ Rope.cs                         ApplyRope with two pairing conventions (see §4)
 │  ├─ KvCache.cs                      [layer][pos][kvHead*headDim] keys and values
 │  └─ RunState.cs                     scratch buffers reused every step (x, xb, q, att, hb, logits ...)
 ├─ Tokenization/
@@ -213,25 +213,19 @@ Order (each step is small and tested before moving on):
 7. **Generator + CLI** `generate`, `tokenize`, `inspect`, `--trace` (top-5 + optional layer stats), tok/s.
 8. **Docs**: `HOW-IT-WORKS.md` and `GLOSSARY.md` for the Llama-2 path.
 
-**How llama2.c is run for comparison** (documented in `docs/VERIFYING.md`): on this machine there's no
-native C compiler but WSL is available, so:
+**How llama2.c is run for comparison** (full details in `docs/VERIFYING.md`): WSL turned out to have no Linux
+distribution installed, so we use **Zig** (`winget install zig.zig`) as the C compiler. `tools/llama2c/build.ps1`
+clones llama2.c, applies a one-line MinGW fix plus the dump hooks to a copy, and builds `run.exe` and
+`brettai_ref.exe` with `-O2 -ffp-contract=off -mcpu=baseline` (no fast-math, so float rounding matches C#).
 
-```bash
-# in WSL
-git clone https://github.com/karpathy/llama2.c && cd llama2.c
-gcc -O3 -o run run.c -lm
-./run /mnt/c/code/stuff/brett/brett-ai/models/stories15M.bin -z tokenizer.bin -t 0 -n 200 -i "Once upon a time"
-```
-
-(llama2.c also ships `win.c` + `build_msvc.bat` for MSVC if you ever install Visual Studio C++ tools.)
-
-**Golden tests:** `tests/golden/llama2c_stories15M_greedy.json` holds the prompt, the token IDs, and the
+**Golden tests:** `tests/golden/llama2c/*.json` hold the prompt, the token IDs, and the
 generated text from run.c. The test runs BrettAI and compares token IDs exactly. It's skipped
-automatically (xUnit `Skip` via a custom `[RequiresModelFact]` attribute) when the model file isn't there.
+automatically (xUnit `Skip` via a custom `[RequiresModelFilesFact]` attribute) when the model file isn't there.
 
 **Layer-by-layer debugging if tokens diverge:** `tools/llama2c/dump.patch` adds an optional
-`#ifdef BRETTAI_DUMP` block to `run.c`'s `forward()` that writes a few numbers per layer (first 8 values
-plus sum of x after attention and after FFN). BrettAI's `--dump-activations` writes the same format, and
+`BRETTAI_DUMP_HOOK` calls (behind `#ifdef BRETTAI_DUMP`) to `run.c`'s `forward()` that write full vectors at
+10 named checkpoints per layer/position (embedding, attn_norm, q_rope, k_rope, attn_heads, x_after_attn, ffn_out,
+x_after_ffn, final_norm, logits). BrettAI's `--dump-activations` writes the same format, and
 `tools/compare_activations.py` prints the first point where they differ beyond tolerance.
 
 ### Milestone 2: Qwen3-0.6B
@@ -303,21 +297,13 @@ Practical numbers to keep in mind for M2 (to confirm from `config.json`): about 
 
 ---
 
-## 8. Open questions for you
+## 8. Decisions (answered 2026-12-09: "go with your recommendations")
 
-1. **CLI parsing:** use `System.CommandLine` (now stable, adds one package), or a small hand-written
-   parser (~80 lines, zero dependencies, arguably more readable for this project)?
-   *My recommendation: hand-written*, since it keeps the dependency list at "BCL + xUnit" and the CLI is small.
-2. **One `Transformer` with architecture switches** (recommended, see §4) vs. two separate transformer
-   classes that duplicate the shared code but read more linearly per model?
-3. **Where models live:** a git-ignored `models/` folder in the repo (recommended, makes the golden tests
-   find them by default), with `--model` accepting any path.
-4. **Qwen3 speed:** naive single-threaded fp32 means a ChatML prompt of ~40 tokens takes tens of seconds
-   to prefill before the first answer token. Accept that, or allow **one** clearly marked concession:
-   `Parallel.For` over the output rows in `MatVec` (the math inside stays a plain loop; behind a
-   `--threads` option, default 1 so the debugger experience is unchanged)?
-5. **Golden data:** OK to commit the small JSON reference outputs (token IDs, a few logits rows,
-   generated text) under `tests/golden/`? They're a few KB to a few hundred KB, not model weights.
-6. **Downloading models:** shall I download `stories15M.bin`, `tokenizer.bin`, and later Qwen3-0.6B into
-   `models/` myself during the milestones (from Hugging Face / GitHub), and install WSL `gcc` and a
-   Python venv for the reference tools, or would you rather do those steps yourself?
+| # | Decision | Outcome |
+|---|---|---|
+| D1 | CLI parsing | Hand-written parser (`BrettAI.Cli/CommandLineArgs.cs`); no `System.CommandLine` |
+| D2 | Transformer structure | One `Transformer` class with architecture switches, tagged `// QWEN3 DIFFERENCE:` |
+| D3 | Model location | Git-ignored `models/` folder; `--model` accepts any path |
+| D4 | Speed concession | Opt-in `--threads N` with `Parallel.For` over `MatVec` rows, default 1 (added in M2 when Qwen3 needs it) |
+| D5 | Golden data | Small JSON reference outputs committed under `tests/golden/` |
+| D6 | Setup | Claude installs Zig, downloads models, and (in M2) creates the Python venv |
