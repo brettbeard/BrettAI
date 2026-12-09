@@ -66,6 +66,14 @@ CHAT_CASES = [
     {"messages": [{"role": "user", "content": "What is the capital of France?"}], "enable_thinking": False},
     {"messages": [{"role": "system", "content": "You are a helpful assistant."},
                   {"role": "user", "content": "Hi!"}], "enable_thinking": False},
+    # Multi-turn: earlier answers are re-sent; the template drops their <think> blocks.
+    {"messages": [{"role": "user", "content": "My name is Alex."},
+                  {"role": "assistant", "content": "Nice to meet you, Alex!"},
+                  {"role": "user", "content": "What is my name?"}], "enable_thinking": False},
+    {"messages": [{"role": "system", "content": "Be brief."},
+                  {"role": "user", "content": "2+2?"},
+                  {"role": "assistant", "content": "<think>\nEasy: 4.\n</think>\n\n4"},
+                  {"role": "user", "content": "Times 3?"}], "enable_thinking": True},
 ]
 
 LOGIT_SAMPLE_STRIDE = 1000  # logits saved for ids 0, 1000, 2000, ... (a fixed spread across the vocabulary)
@@ -88,6 +96,9 @@ def build_prompt(tokenizer, args):
     messages = []
     if args.system:
         messages.append({"role": "system", "content": args.system})
+    if args.history:
+        with open(args.history, encoding="utf-8") as f:
+            messages.extend(json.load(f))   # earlier turns: [{"role": ..., "content": ...}, ...]
     messages.append({"role": "user", "content": args.prompt})
     return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True,
                                          enable_thinking=not args.no_think)
@@ -146,6 +157,7 @@ def cmd_generate(args):
         "chat": args.chat,
         "no_think": args.no_think,
         "system": args.system,
+        "history": json.load(open(args.history, encoding="utf-8")) if args.history else [],
         "input_ids": input_ids,
         "generated_ids": generated,
         "generated_text": tokenizer.decode(generated),
@@ -223,6 +235,7 @@ def main():
     parser.add_argument("--chat", action="store_true", help="wrap the prompt with the official chat template")
     parser.add_argument("--no-think", action="store_true", help="chat template with enable_thinking=False")
     parser.add_argument("--system", default=None, help="optional system message (with --chat)")
+    parser.add_argument("--history", default=None, help="JSON file with earlier chat messages (with --chat)")
     parser.add_argument("--name", default="generate", help="golden file name (generate)")
     parser.add_argument("--max-new-tokens", type=int, default=60)
     parser.add_argument("--logit-steps", type=int, default=5)

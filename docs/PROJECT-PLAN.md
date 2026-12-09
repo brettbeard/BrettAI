@@ -114,17 +114,17 @@ Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 | M2.10 | `ChatTemplate` (ChatML) + stop on `<|im_end|>` | exact prompt string matches HF `apply_chat_template` output | [x] |
 | M2.11 | Thinking mode: `--no-think`, dimmed/labeled thinking output | both modes match HF template string | [x] ANSI dim; plain tags when redirected |
 | M2.12 | Docs: extend HOW-IT-WORKS + GLOSSARY (GQA, QK-norm, bf16, byte-level BPE…) | links valid | [x] + VERIFYING, README |
-| M2.13 | Summary + commit | ✋ wait for review | [~] awaiting your review |
+| M2.13 | Summary + commit | ✋ wait for review | [x] |
 
 ### M3: Chat CLI
-| ID | Task | Done when |
-|---|---|---|
-| M3.1 | Decide history strategy (KV-cache reuse vs re-feed) incl. the "think content dropped from history" subtlety | decision written in docs with reasoning |
-| M3.2 | `brettai chat`: streaming, multi-turn history | 3-turn conversation remembers earlier facts |
-| M3.3 | `/clear`, `/exit`, Ctrl+C cancels current answer only | manual checks listed in VERIFYING.md |
-| M3.4 | Context-full handling | clear message + fallback, no crash |
-| M3.5 | Statelessness comment + docs section | present |
-| M3.6 | Summary + commit | ✋ wait for review |
+| ID | Task | Done when | Status |
+|---|---|---|---|
+| M3.1 | Decide history strategy (KV-cache reuse vs re-feed) incl. the "think content dropped from history" subtlety | decision written in docs with reasoning | [x] option 2 (reuse the longest common prefix); reasoning in `ChatSession` doc comment + HOW-IT-WORKS |
+| M3.2 | `brettai chat`: streaming, multi-turn history | 3-turn conversation remembers earlier facts | [x] follow-ups use earlier turns ("And divided by 2?" → 21); turn 2 matches HF token for token |
+| M3.3 | `/clear`, `/exit`, Ctrl+C cancels current answer only | manual checks listed in VERIFYING.md | [x] unit tests for cancel logic; the Ctrl+C key itself checked by hand (VERIFYING.md) |
+| M3.4 | Context-full handling | clear message + fallback, no crash | [x] stops the answer, then a message suggesting /clear or --context |
+| M3.5 | Statelessness comment + docs section | present | [x] |
+| M3.6 | Summary + commit | ✋ wait for review | [~] awaiting your review |
 
 ### Wrap-up
 - [ ] W1 Read-through of all docs top to bottom as a newcomer; fix gaps.

@@ -489,6 +489,124 @@
     151668,
     271
    ]
+  },
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "My name is Alex."
+    },
+    {
+     "role": "assistant",
+     "content": "Nice to meet you, Alex!"
+    },
+    {
+     "role": "user",
+     "content": "What is my name?"
+    }
+   ],
+   "enable_thinking": false,
+   "rendered": "<|im_start|>user\nMy name is Alex.<|im_end|>\n<|im_start|>assistant\nNice to meet you, Alex!<|im_end|>\n<|im_start|>user\nWhat is my name?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "ids": [
+    151644,
+    872,
+    198,
+    5050,
+    829,
+    374,
+    8515,
+    13,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    44978,
+    311,
+    3367,
+    498,
+    11,
+    8515,
+    0,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    3838,
+    374,
+    847,
+    829,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    151667,
+    271,
+    151668,
+    271
+   ]
+  },
+  {
+   "messages": [
+    {
+     "role": "system",
+     "content": "Be brief."
+    },
+    {
+     "role": "user",
+     "content": "2+2?"
+    },
+    {
+     "role": "assistant",
+     "content": "<think>\nEasy: 4.\n</think>\n\n4"
+    },
+    {
+     "role": "user",
+     "content": "Times 3?"
+    }
+   ],
+   "enable_thinking": true,
+   "rendered": "<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\n2+2?<|im_end|>\n<|im_start|>assistant\n4<|im_end|>\n<|im_start|>user\nTimes 3?<|im_end|>\n<|im_start|>assistant\n",
+   "ids": [
+    151644,
+    8948,
+    198,
+    3430,
+    9814,
+    13,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    17,
+    10,
+    17,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    19,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    18889,
+    220,
+    18,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198
+   ]
   }
  ]
 }

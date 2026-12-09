@@ -121,12 +121,24 @@ emoji print.
 
 ```powershell
 $py = "tools/.venv/Scripts/python"
-& $py tools/reference_qwen3.py tokenize                       # -> tests/golden/qwen3/tokenize.json (25 strings + 3 chat renders)
+& $py tools/reference_qwen3.py tokenize                       # -> tests/golden/qwen3/tokenize.json (25 strings + 5 chat renders)
 & $py tools/reference_qwen3.py generate --name raw_once_upon --prompt "Once upon a time"
 & $py tools/reference_qwen3.py generate --name chat_nothink --chat --no-think --prompt "What is the capital of France?"
 & $py tools/reference_qwen3.py generate --name chat_think --chat --prompt "What is 12 times 7?"
 & $py tools/reference_qwen3.py generate --name chat_system_nothink --chat --no-think --system "You are a pirate. Answer briefly." --prompt "Describe the sea in one sentence, with an emoji."
+& $py tools/reference_qwen3.py generate --name chat_multiturn --chat --no-think --history history.json --prompt "What is my name?" --max-new-tokens 40
 ```
+
+`history.json` for the last one holds the first turn of the conversation. The assistant message is BrettAI's own
+greedy answer to the first message, which `ChatSessionTests` also checks:
+
+```json
+[{"role":"user","content":"My name is Alex and my favourite colour is green."},
+ {"role":"assistant","content":"Hello, Alex! I'm glad to meet you. I love green too, and it's a great color for a peaceful and creative mood. Let me know if there's anything else I can help with! 😊"}]
+```
+
+(The model then answers "I'm sorry, I can't ask about your name": a weakness of the 0.6B model, reproduced
+exactly by Hugging Face.)
 
 Each `generate` file holds the exact prompt text, input ids, 60 greedy tokens (or fewer if the model stops), the
 decoded text, and for the first 5 steps the top-20 logits plus every 1000th logit.
@@ -167,3 +179,29 @@ relative differences are ~1e-6 in layer 0 and ~1e-5 at the logits.
 The tolerance is relative (`max|diff| ≤ tol × max(1, max|ref|)`) because Qwen3's residual stream contains a few
 values in the thousands (≈ 5900 in layer 27), where an absolute difference of 0.01 is still only ~1e-6 relative.
 `--absolute` switches back to an absolute bound.
+
+
+## Milestone 3: chat
+
+Automated (`ChatSessionTests`):
+
+- **Turn 2 with KV-cache reuse equals Hugging Face reading the whole conversation:** same 82 prompt tokens, same
+  greedy answer.
+- **Cancelling** after the first token stops the answer, and the next turn still works.
+- **`--max-tokens`** stops the answer at the limit; an answer cut off while thinking is stored as empty.
+- **A full context window** stops the answer; the next turn is refused with a clear error; `/clear` resets.
+- **The multi-turn chat template** (earlier answers with their `<think>` block removed) matches
+  `apply_chat_template` (`Qwen3TokenizerTests`).
+
+By hand (a test can't press Ctrl+C):
+
+```powershell
+& $brettai chat --model models/Qwen3-0.6B --threads 8
+```
+
+1. Ask "Count slowly from 1 to 100." and press **Ctrl+C** while it streams. You should see
+   `[stopped by Ctrl+C. ...]`, and the `>` prompt comes back.
+2. Ask a follow-up such as "What number did you stop at?". The model sees its own partial answer.
+3. `/clear`, then ask the follow-up again. The model has no idea what you mean.
+4. Press **Ctrl+C** at the empty `>` prompt. The program exits.
+5. Type `/exit` in a new session. The program exits.

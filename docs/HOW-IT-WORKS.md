@@ -223,6 +223,38 @@ turn on the differences. [QWEN3-VS-LLAMA2.md](QWEN3-VS-LLAMA2.md) has the full t
    mode, the text between `<think>` and `</think>` is printed dimmed
    ([`ThinkingTracker`](../src/BrettAI.Core/Generation/ThinkingTracker.cs)).
 
+## Chatting: the model has no memory
+
+`brettai chat` feels like talking to something that remembers. It doesn't: `Transformer.Forward` only knows the
+tokens it is given. [`ChatSession`](../src/BrettAI.Core/Generation/ChatSession.cs) creates the memory by sending
+the **entire** conversation again for every question:
+
+```
+turn 1 text:  <|im_start|>user\nWhat is 6 times 7?<|im_end|>\n<|im_start|>assistant\n
+turn 2 text:  <|im_start|>user\nWhat is 6 times 7?<|im_end|>\n<|im_start|>assistant\n6 × 7 = 42.<|im_end|>\n
+              <|im_start|>user\nAnd divided by 2?<|im_end|>\n<|im_start|>assistant\n
+```
+
+The model can answer "And divided by 2?" only because "42" is right there in the text. `/clear` empties the
+history, and the model has never met you.
+
+**Why it isn't slow.** Turn 2's text *starts with* turn 1's text, and the keys and values for a position depend
+only on the tokens up to that position. So the KV cache entries for that shared start are still correct.
+`ChatSession.Reply` tokenizes the full conversation, finds how many leading tokens match what is already cached
+(`LongestCommonPrefix`), and runs `Forward` only for the rest. The stats line after each answer shows it:
+
+```
+[254 tokens at 16.9 tok/s | prompt 49 tokens: 24 reused from the KV cache, 25 computed in 1.2s | context 303/2048]
+```
+
+The match usually ends at the start of the previous answer. The template re-sends earlier answers *without*
+their `<think>…</think>` reasoning, so that part of the text is different and gets recomputed. This is only an
+optimization: `ChatSessionTests` checks that a second turn with reuse produces exactly the tokens Hugging Face
+produces when it reads the whole conversation from scratch.
+
+When the conversation reaches the context window (`--context`, default 2048 tokens), the answer stops and the chat
+asks you to `/clear`.
+
 ## What each step costs
 
 `brettai inspect models/stories15M.bin` lists all 15.2 M parameters. Every generated token touches every one of

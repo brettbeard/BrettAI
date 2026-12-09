@@ -57,7 +57,7 @@ vs. `1/sqrt` rounding differs.
 
 - **Token IDs:** identical to HF for 25 test strings (ASCII, whitespace runs, CRLF, contractions, digits,
   accents, a combining accent that needs NFC, CJK, Korean, Cyrillic, Arabic, emoji including ZWJ sequences and
-  flags, non-BMP letters, code, JSON, special tokens). The chat template output is identical as well.
+  flags, non-BMP letters, code, JSON, special tokens). The chat template output is identical as well, including multi-turn conversations.
   → `Qwen3TokenizerTests`
 - **Logits:** within 2e-4 of HF fp32 on the first 5 generation steps of 4 prompts. Greedy text is identical for all
   60 tokens of the two long runs, and for the two chat answers up to their `<|im_end|>`.

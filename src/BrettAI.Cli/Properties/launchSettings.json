@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "BrettAI.Cli": {
+      "commandName": "Project",
+      "commandLineArgs": "generate --model models/Qwen3-0.6B --chat --no-think --prompt \"Explain what a CPU does in two sentences.\" --threads 8",
+      "workingDirectory": "C:\\code\\stuff\\brett\\brett-ai"
+    }
+  }
+}

@@ -48,7 +48,8 @@ answer. → [`ChatTemplate`](../src/BrettAI.Core/Generation/ChatTemplate.cs)
 **Classifier (LM head).** The final matrix that turns the hidden state into one logit per vocabulary token.
 → [`Transformer.ComputeLogits`](../src/BrettAI.Core/Model/Transformer.cs)
 
-**Context window.** The maximum number of positions the model can handle (`MaxSeqLen`, 256 for stories15M).
+**Context window.** The maximum number of positions the model can handle (`MaxSeqLen`, 256 for stories15M; for
+Qwen3 whatever `--context` allocates, default 2048, model limit 40,960). In a chat, the whole conversation must fit.
 → [`ModelConfig.MaxSeqLen`](../src/BrettAI.Core/Config/ModelConfig.cs)
 
 **Dim (hidden size).** The width of the hidden state vector. → [`ModelConfig.Dim`](../src/BrettAI.Core/Config/ModelConfig.cs)
@@ -93,6 +94,10 @@ against it, values are what gets copied. → [`Transformer.ComputeQkv`](../src/B
 **MatVec (matrix-vector multiply).** Each output is a weighted sum of all inputs. Nearly all compute is here.
 → [`TensorMath.MatVec`](../src/BrettAI.Core/Primitives/TensorMath.cs)
 
+**Prefix reuse (prompt caching).** Keeping the KV cache entries for the part of a new prompt that is identical to
+what was already processed, and computing only the rest. → `ChatSession.Reply` in
+[`ChatSession`](../src/BrettAI.Core/Generation/ChatSession.cs)
+
 **Prefill.** Running the prompt tokens through the model to fill the KV cache before generating.
 → `isPromptToken` in [`Generator.Generate`](../src/BrettAI.Core/Generation/Generator.cs)
 
@@ -126,6 +131,9 @@ byte range), then the raw tensor bytes. → [`SafetensorsReader`](../src/BrettAI
 
 **Softmax.** Turns scores into probabilities (positive, summing to 1); subtracts the max first for stability.
 → [`TensorMath.Softmax`](../src/BrettAI.Core/Primitives/TensorMath.cs)
+
+**Stateless.** The model keeps no memory between calls: a chat "remembers" only because the whole conversation is
+sent again every turn. → doc comment of [`ChatSession`](../src/BrettAI.Core/Generation/ChatSession.cs)
 
 **Stop token.** A token that ends generation when the model produces it: BOS for TinyStories, `<|im_end|>` or
 `<|endoftext|>` for Qwen3. → `GenerationOptions.StopTokenIds` in [`Generator`](../src/BrettAI.Core/Generation/Generator.cs)

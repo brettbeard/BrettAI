@@ -13,7 +13,8 @@ public sealed record LoadedModel(
     IReadOnlySet<int> StopTokenIds,
     IReadOnlyList<TensorInfo> Tensors,
     IReadOnlyList<string> Notes,
-    long FileSizeBytes);
+    long FileSizeBytes,
+    SamplingDefaults? RecommendedSampling = null);
 
 /// <summary>
 /// Picks the right reader for a model path.
@@ -80,7 +81,8 @@ public static class ModelLoader
             model.EosTokenIds,
             model.Tensors,
             model.Notes,
-            model.FileSizeBytes);
+            model.FileSizeBytes,
+            model.RecommendedSampling);
     }
 
     /// <summary>Loads only the tokenizer for a model path (fast: no weights). Used by `brettai tokenize`.</summary>

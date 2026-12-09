@@ -12,7 +12,7 @@ mode, verified against Hugging Face `transformers`.
 |---|---|
 | M1: TinyStories (Llama-2 architecture, llama2.c format) | done: matches llama2.c exactly |
 | M2: Qwen3-0.6B (safetensors, byte-level BPE, chat template) | done: token ids exact, logits within 1.1e-4, greedy text identical |
-| M3: Chat CLI | planned |
+| M3: Chat CLI | done: multi-turn chat with KV-cache reuse; matches transformers |
 
 Start with [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): it follows one token through the whole engine.
 Terms are explained in [docs/GLOSSARY.md](docs/GLOSSARY.md). How Qwen3 differs from Llama-2:
@@ -65,6 +65,10 @@ $brettai = "src/BrettAI.Cli/bin/Release/net10.0/brettai.exe"
 # What's inside the model file?
 & $brettai inspect models/stories15M.bin
 
+# Chat with Qwen3 (type /clear to forget, /exit to quit, Ctrl+C to stop an answer)
+& $brettai chat --model models/Qwen3-0.6B --threads 8
+& $brettai chat --model models/Qwen3-0.6B --threads 8 --no-think --system "You are a pirate."
+
 # Qwen3: point --model at the folder. Use --threads to spread the matrix multiplies over cores.
 & $brettai generate --model models/Qwen3-0.6B --prompt "Once upon a time" --steps 60 --temperature 0 --threads 8
 & $brettai generate --model models/Qwen3-0.6B --chat --no-think --prompt "Write a haiku about debugging." --threads 8
@@ -92,9 +96,9 @@ src/BrettAI.Core/      the engine
   Model/               Transformer.Forward, KvCache, RunState
   Tokenization/        Llama2cTokenizer, ByteLevelBpeTokenizer (+ ByteToUnicode), Utf8StreamDecoder
   Sampling/            Sampler (greedy / temperature / top-p), XorShiftRng
-  Generation/          Generator (the token loop), ChatTemplate, ThinkingTracker
+  Generation/          Generator (the token loop), ChatSession (multi-turn), ChatTemplate, ThinkingTracker
   Diagnostics/         --trace, --trace-layers, --dump-activations
-src/BrettAI.Cli/       brettai generate | tokenize | inspect
+src/BrettAI.Cli/       brettai generate | chat | tokenize | inspect
 tests/BrettAI.Tests/   unit tests + golden tests against llama2.c and transformers
 tests/golden/          saved reference outputs (llama2c/, qwen3/)
 tools/                 llama2.c reference build, reference_qwen3.py, activation comparison

@@ -10,7 +10,11 @@ public sealed record Qwen3Model(
     IReadOnlyList<TensorInfo> Tensors,
     IReadOnlyList<string> Notes,
     long FileSizeBytes,
-    IReadOnlySet<int> EosTokenIds);
+    IReadOnlySet<int> EosTokenIds,
+    SamplingDefaults? RecommendedSampling);
+
+/// <summary>Sampling settings the model's authors recommend (generation_config.json).</summary>
+public sealed record SamplingDefaults(float Temperature, float TopP);
 
 /// <summary>
 /// Loads a Hugging Face Qwen3 model folder: config.json (hyperparameters) + model.safetensors (weights).
@@ -53,6 +57,7 @@ public static class Qwen3ModelLoader
     {
         ModelConfig config = ReadConfig(Path.Combine(modelDirectory, "config.json"), contextLength);
         IReadOnlySet<int> eosTokenIds = ReadEosTokenIds(modelDirectory);
+        SamplingDefaults? sampling = ReadSamplingDefaults(modelDirectory);
 
         string weightsPath = Path.Combine(modelDirectory, "model.safetensors");
         using SafetensorsReader file = SafetensorsReader.Open(weightsPath);
@@ -151,7 +156,7 @@ public static class Qwen3ModelLoader
             FinalNorm = finalNorm,
             Classifier = classifier,
         };
-        return new Qwen3Model(config, weights, tensors, notes, file.FileSizeBytes, eosTokenIds);
+        return new Qwen3Model(config, weights, tensors, notes, file.FileSizeBytes, eosTokenIds, sampling);
     }
 
     /// <summary>
@@ -253,6 +258,28 @@ public static class Qwen3ModelLoader
             }
         }
         return ids;
+    }
+
+    /// <summary>
+    /// The authors' recommended temperature and top-p, used as `brettai chat` defaults. Qwen3's file has
+    /// temperature 0.6, top_p 0.95 (and top_k 20, which BrettAI's sampler doesn't implement; top-p already cuts
+    /// off the long tail). Qwen's model card warns against greedy decoding in thinking mode: it tends to repeat
+    /// itself forever. Returns null if the file or either value is missing.
+    /// </summary>
+    private static SamplingDefaults? ReadSamplingDefaults(string modelDirectory)
+    {
+        string path = Path.Combine(modelDirectory, "generation_config.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+        JsonElement root = doc.RootElement;
+        if (root.TryGetProperty("temperature", out JsonElement temperature) && root.TryGetProperty("top_p", out JsonElement topP))
+        {
+            return new SamplingDefaults(temperature.GetSingle(), topP.GetSingle());
+        }
+        return null;
     }
 
     private static void Require(JsonElement c, string name, string expected)
