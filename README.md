@@ -111,3 +111,8 @@ docs/                  PLAN, PROJECT-PLAN, HOW-IT-WORKS, GLOSSARY, VERIFYING, QW
 The Llama-2 inference logic is a port of [llama2.c](https://github.com/karpathy/llama2.c) by Andrej Karpathy (MIT
 license). The TinyStories models are from [karpathy/tinyllamas](https://huggingface.co/karpathy/tinyllamas).
 Qwen3-0.6B is by the Qwen team ([Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B), Apache 2.0).
+
+## License
+
+MIT; see [LICENSE](LICENSE), which also carries llama2.c's MIT notice. The model files are not part of this
+repository and keep their own licenses.
