@@ -130,7 +130,7 @@ Optional: `stories42M.bin` / `stories110M.bin` for extra M1 checks.
 - [x] W1 Read-through of all docs top to bottom as a newcomer; fix gaps. (PLAN.md marked historical; logit figure, `$brettai` in VERIFYING, bf16 link fixed)
 - [x] W2 Verify every code link in HOW-IT-WORKS / GLOSSARY points at an existing method. (all docs checked by script: every link and identifier resolves)
 - [x] W3 Clean-clone test: `git clone` → `dotnet test` passes with no models present. (35 passed, 25 skipped, 0 failed)
-- [ ] W4 Push to GitHub (`github.com/brettbeard/BrettAI`, public): add `origin`, check no model files or
+- [x] W4 Push to GitHub (`github.com/brettbeard/BrettAI`, public): add `origin`, check no model files or
       secrets are tracked, push `main`. ✋ you confirm before the push.
 
 ---
