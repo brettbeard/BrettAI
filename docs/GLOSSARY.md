@@ -16,6 +16,7 @@ earlier key, the scores are softmaxed into weights, and the values are blended w
 
 **bf16 (bfloat16)**. A 16-bit float format: the top half of an fp32 (same exponent range, fewer
 precision bits). Common for storing weights; BrettAI converts to fp32 at load time.
+→ [`BFloat16`](../src/BrettAI.Core/Weights/BFloat16.cs)
 
 **BOS / EOS.** Special "beginning / end of sequence" tokens (ids 1 and 2 in Llama-2's vocabulary). BrettAI prepends
 BOS to the prompt, and TinyStories generation stops when BOS is produced.

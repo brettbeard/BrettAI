@@ -1,5 +1,9 @@
 # BrettAI: Plan (Milestone 0)
 
+> **Historical document.** This is the design as written *before* any code, kept unchanged so you can compare plan
+> and result. The open questions at the end were all answered (see PROJECT-PLAN.md §5). For how the engine
+> actually works, read [HOW-IT-WORKS.md](HOW-IT-WORKS.md); where the two disagree, the code and HOW-IT-WORKS win.
+
 This is the plan for building BrettAI, a from-scratch, CPU-only, fp32 LLM inference engine in C#,
 written to be *read*. It covers the solution layout, the main classes and how they fit together,
 the order of work, and how each step is verified. **Open questions for you are collected at the end.**

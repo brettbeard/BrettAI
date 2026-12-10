@@ -165,6 +165,7 @@ late in a long generation if two tokens are almost tied; `--trace` shows such ne
 ### Layer-by-layer comparison
 
 ```powershell
+$brettai = "src/BrettAI.Cli/bin/Release/net10.0/brettai.exe"
 & $py tools/reference_qwen3.py dump --prompt "Once upon a time" --out ref.txt --positions 3
 & $brettai generate --model models/Qwen3-0.6B --prompt "Once upon a time" --steps 4 --temperature 0 --dump-activations ours.txt --dump-positions 3
 python tools/compare_activations.py ours.txt ref.txt
@@ -196,7 +197,7 @@ Automated (`ChatSessionTests`):
 By hand (a test can't press Ctrl+C):
 
 ```powershell
-& $brettai chat --model models/Qwen3-0.6B --threads 8
+& src/BrettAI.Cli/bin/Release/net10.0/brettai.exe chat --model models/Qwen3-0.6B --threads 8
 ```
 
 1. Ask "Count slowly from 1 to 100." and press **Ctrl+C** while it streams. You should see

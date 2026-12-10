@@ -77,7 +77,8 @@ $brettai = "src/BrettAI.Cli/bin/Release/net10.0/brettai.exe"
 & $brettai tokenize "Hello, café 😀 <|im_end|>" --model models/Qwen3-0.6B
 & $brettai inspect models/Qwen3-0.6B
 
-# Tests (golden tests skip themselves if the models aren't downloaded)
+# Tests. Golden tests skip themselves if the models aren't downloaded:
+# without models 35 pass and 25 skip; with all models downloaded all 60 pass.
 dotnet test
 ```
 
